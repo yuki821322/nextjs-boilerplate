@@ -2,6 +2,9 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
+Generate database tables
+`npx prisma migrate dev --name init`
+
 First, run the development server:
 
 ```bash

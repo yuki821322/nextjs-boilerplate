@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Navbar from './components/navbar'
 import LandingPage from './components/landing-page'
 
+
 export default function Home() {
   const [user, setUser] = useState<any>(null)
   const [isLoading, setIsLoading] = useState(true)
