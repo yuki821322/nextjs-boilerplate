@@ -42,3 +42,13 @@ model Todo {
   @@index([userId])
   @@schema("public")
 }
+
+
+model BingoNum {
+  id          String   @id @default(uuid())
+  number      Int      
+  createdAt   DateTime @default(now()) 
+  
+  @@map("bingo_num")
+  @@schema("public") 
+}
