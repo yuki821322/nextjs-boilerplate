@@ -8,16 +8,22 @@ export default function HomePage() {
 
       <div className="flex gap-3">
         <Link
-          href="/bingoCard"
+          href="/bingo-card" // ← フォルダ名に合わせて修正
           className="px-4 py-2 rounded-md bg-indigo-600 text-white hover:bg-indigo-700"
         >
           ビンゴカードへ
         </Link>
         <Link
-          href="/lotteryScreen"
+          href="/lottery-screen" // ← 同じくフォルダ名に合わせる
           className="px-4 py-2 rounded-md bg-gray-900 text-white hover:bg-gray-800"
         >
           抽選画面へ
+        </Link>
+        <Link
+          href="/draw-screen" // ← 新しい観客用画面
+          className="px-4 py-2 rounded-md bg-emerald-600 text-white hover:bg-emerald-700"
+        >
+          抽選スクリーンへ
         </Link>
       </div>
     </section>

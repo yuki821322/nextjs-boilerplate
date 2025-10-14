@@ -44,12 +44,44 @@ model Todo {
 }
 
 
-model BingoNum {
-  id          String   @id @default(uuid())
-  number      Int      
-  createdAt   DateTime @default(now()) 
-  
+model Room {
+  id           String         @id @default(uuid())
+  slug         String         @unique
+  title        String?
+  createdAt    DateTime       @default(now())
 
-  @@map("bingo_num")
-  @@schema("public") 
+  drawnNumbers DrawnNumber[]
+  claims       BingoClaim[]
+
+  @@map("rooms")                  // 物理テーブル名
+  @@schema("public")
+}
+
+model DrawnNumber {
+  id        String   @id @default(uuid())
+  roomId    String
+  number    Int      @db.SmallInt
+  createdAt DateTime @default(now())
+
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, number])      // 同一Roomで同じ番号は1回だけ
+  @@index([roomId, createdAt])
+  @@map("drawn_numbers")
+  @@schema("public")
+}
+
+model BingoClaim {
+  id           String   @id @default(uuid())
+  roomId       String
+  userId       String?
+  displayName  String?
+  cardId       String?
+  createdAt    DateTime @default(now())
+
+  room         Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, createdAt])
+  @@map("bingo_claims")
+  @@schema("public")
 }
