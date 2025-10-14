@@ -1,6 +1,8 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
+
+
 async function getAuthenticatedUser(request: NextRequest) {
   try {
     // Get auth token from cookie
@@ -75,7 +77,12 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Protect all routes except auth routes, static files, and root
-    '/((?!api/auth|_next/static|_next/image|favicon.ico|$).*)',
+    // Protect all routes except:
+    // - Auth routes
+    // - Static files
+    // - Favicon
+    // - Root page
+    // - draw-number API 
+    '/((?!api/auth|api/draw-number|_next/static|_next/image|favicon.ico|$).*)',
   ],
 };
