@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 type DrawnItem = { id: string; number: number; createdAt: string }
 
-export default function LotteryScreen() {
+export default function DrawNumberPage() {
   const [history, setHistory] = useState<DrawnItem[]>([])
   const [lastNumber, setLastNumber] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
@@ -13,7 +13,6 @@ export default function LotteryScreen() {
   const usedSet = useMemo(() => new Set(history.map(h => h.number)), [history])
   const remainingCount = 75 - usedSet.size
 
-  // 履歴取得
   const fetchHistory = async () => {
     try {
       const res = await fetch('/api/drawNumber', { cache: 'no-store' })
@@ -26,11 +25,8 @@ export default function LotteryScreen() {
     }
   }
 
-  useEffect(() => {
-    fetchHistory()
-  }, [])
+  useEffect(() => { fetchHistory() }, [])
 
-  // 抽選ボタン
   const handleDraw = async () => {
     setError(null)
     setLoading(true)
@@ -58,7 +54,7 @@ export default function LotteryScreen() {
   return (
     <section className="space-y-6">
       <header className="text-center">
-        <h1 className="text-2xl font-bold">🎲 抽選画面（lotteryScreen）</h1>
+        <h1 className="text-2xl font-bold">🎲 抽選画面</h1>
         <p className="text-gray-600">残り {remainingCount} / 75</p>
       </header>
 

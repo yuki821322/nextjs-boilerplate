@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation'
 const links = [
   { href: '/', label: 'Home' },
   { href: '/bingoCard', label: 'Bingo Card' },
-  { href: '/lotteryScreen', label: 'Lottery Screen' }, // ← 修正！
+  { href: '/lotteryScreen', label: 'Lottery Screen' }, 
 ]
 
 export default function AppNav() {

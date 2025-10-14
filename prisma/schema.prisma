@@ -49,6 +49,7 @@ model BingoNum {
   number      Int      
   createdAt   DateTime @default(now()) 
   
+
   @@map("bingo_num")
   @@schema("public") 
 }
