@@ -5,9 +5,10 @@ import { usePathname } from 'next/navigation'
 
 const links = [
   { href: '/', label: 'Home' },
-  { href: '/bingoCard', label: 'Bingo Card' },
-  { href: '/lotteryScreen', label: 'Lottery Screen' }, 
+  { href: '/bingo-card', label: 'Bingo Card' },
+  { href: '/lottery-screen', label: 'Lottery Screen' },
 ]
+
 
 export default function AppNav() {
   const pathname = usePathname()

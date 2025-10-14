@@ -15,7 +15,7 @@ export default function DrawNumberPage() {
 
   const fetchHistory = async () => {
     try {
-      const res = await fetch('/api/drawNumber', { cache: 'no-store' })
+      const res = await fetch('/api/draw-number', { cache: 'no-store' })
       if (!res.ok) throw new Error('failed to fetch history')
       const json = await res.json()
       setHistory(json.history ?? [])
@@ -31,7 +31,7 @@ export default function DrawNumberPage() {
     setError(null)
     setLoading(true)
     try {
-      const res = await fetch('/api/drawNumber', { method: 'POST' })
+      const res = await fetch('/api/draw-number', { method: 'POST' })
       if (res.status === 409) {
         setError('全ての番号が出終わっています')
         setLoading(false)

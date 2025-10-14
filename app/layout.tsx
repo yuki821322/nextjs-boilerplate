@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import AppNav from "./components/appNav"; // ← 共通ナビ追加
+import AppNav from "./components/app-nav"; // ← 共通ナビ追加
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
