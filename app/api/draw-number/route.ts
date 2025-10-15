@@ -8,20 +8,19 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
-const ALL = Array.from({ length: 75 }, (_, i) => i + 1)
+const ALL: number[] = Array.from({ length: 75 }, (_, i) => i + 1)
 
-/**
- * room の slug から roomId を取得（無ければ作らない）
- */
-async function findRoomId(slug: string) {
-  const r = await prisma.room.findUnique({ where: { slug }, select: { id: true } })
+/** room の slug から roomId を取得（無ければ作らない） */
+async function findRoomId(slug: string): Promise<string | null> {
+  const r = await prisma.room.findUnique({
+    where: { slug },
+    select: { id: true },
+  })
   return r?.id ?? null
 }
 
-/**
- * room の slug から roomId を取得（無ければ作る）
- */
-async function upsertRoomId(slug: string) {
+/** room の slug から roomId を取得（無ければ作る） */
+async function upsertRoomId(slug: string): Promise<string> {
   const r = await prisma.room.upsert({
     where: { slug },
     update: {},
@@ -41,11 +40,12 @@ export async function GET(req: NextRequest) {
     const roomId = await findRoomId(roomSlug)
     if (!roomId) return NextResponse.json({ room: roomSlug, history: [] })
 
-    const history = await prisma.drawnNumber.findMany({
-      where: { roomId },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true, number: true, createdAt: true },
-    })
+    const history: Array<{ id: string; number: number; createdAt: Date }> =
+      await prisma.drawnNumber.findMany({
+        where: { roomId },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, number: true, createdAt: true },
+      })
 
     return NextResponse.json({ room: roomSlug, history })
   } catch (e) {
@@ -67,36 +67,43 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'forbidden' }, { status: 403 })
     }
 
-    const { room = 'default', number } = await req.json().catch(() => ({} as any))
+    /** リクエストボディ型 */
+    type Body = { room?: string; number?: number }
+    const body: Body = await req.json().catch(() => ({} as Body))
+
+    const room = body.room ?? 'default'
     const roomId = await upsertRoomId(room)
 
-    const used = await prisma.drawnNumber.findMany({
+    const used: Array<{ number: number }> = await prisma.drawnNumber.findMany({
       where: { roomId },
       select: { number: true },
     })
-    const usedSet = new Set(used.map(u => u.number))
+
+    // ★ ここで u に型注釈を付けて暗黙 any を解消
+    const usedSet = new Set<number>(used.map((u: { number: number }) => u.number))
 
     let next: number
-    if (typeof number === 'number') {
-      if (number < 1 || number > 75) {
+    if (typeof body.number === 'number') {
+      if (body.number < 1 || body.number > 75) {
         return NextResponse.json({ error: 'range_1_75_only' }, { status: 400 })
       }
-      if (usedSet.has(number)) {
+      if (usedSet.has(body.number)) {
         return NextResponse.json({ error: 'already_drawn' }, { status: 409 })
       }
-      next = number
+      next = body.number
     } else {
-      const remaining = ALL.filter(n => !usedSet.has(n))
+      const remaining = ALL.filter((n: number) => !usedSet.has(n))
       if (remaining.length === 0) {
         return NextResponse.json({ error: 'all_drawn' }, { status: 409 })
       }
       next = remaining[Math.floor(Math.random() * remaining.length)]
     }
 
-    const created = await prisma.drawnNumber.create({
-      data: { roomId, number: next },
-      select: { id: true, number: true, createdAt: true },
-    })
+    const created: { id: string; number: number; createdAt: Date } =
+      await prisma.drawnNumber.create({
+        data: { roomId, number: next },
+        select: { id: true, number: true, createdAt: true },
+      })
 
     return NextResponse.json({ room, created })
   } catch (e) {

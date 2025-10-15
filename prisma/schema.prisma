@@ -1,3 +1,4 @@
+// ---------- generator / datasource ----------
 generator client {
   provider = "prisma-client-js"
   output   = "../app/generated/prisma"
@@ -10,25 +11,52 @@ datasource db {
   schemas   = ["public"]
 }
 
-model User {
-  id        String       @id // Auth0 user ID (例: auth0|xxxx)
-  email     String       @unique
-  name      String?
-  picture   String?
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+// ---------- models ----------
 
-  claims    BingoClaim[]
+// アプリ内の主キーは UUID。メールを一意にして、人（利用者）を表す
+model User {
+  id         String        @id @default(uuid())
+  email      String        @unique
+  name       String?
+  picture    String?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  // 各種ログイン手段（Auth0 の sub を含む）を束ねる
+  identities Identity[]
+
+  // 既存の関係
+  claims     BingoClaim[]
 
   @@schema("public")
 }
 
-// 使わないが「消すと怖い」場合は ignore で退避
+// ログイン手段（IdP）を表す。Auth0 の sub をここに格納
+// provider: "google-oauth2" / "auth0" / "apple" など
+// providerSub: Auth0の user_id（例: "google-oauth2|1234567890"）
+model Identity {
+  id           String   @id @default(uuid())
+  provider     String
+  providerSub  String
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt    DateTime @default(now())
+
+  @@unique([provider, providerSub]) // 同じ手段を二重登録しない
+  @@index([userId])
+  @@map("identities")
+  @@schema("public")
+}
+
+// （退避中）使わないが残したいモデル
 model Todo {
   id        Int      @id @default(autoincrement())
   createdAt DateTime @default(now())
   title     String
   completed Boolean  @default(false)
+
+  // もし将来使うなら、User.id(UUID) を参照するようにする
   userId    String
 
   @@index([userId])
@@ -37,6 +65,7 @@ model Todo {
   @@ignore 
 }
 
+// ビンゴの部屋
 model Room {
   id           String         @id @default(uuid())
   slug         String         @unique
@@ -50,6 +79,7 @@ model Room {
   @@schema("public")
 }
 
+// 抽選済みの数字
 model DrawnNumber {
   id        String   @id @default(uuid())
   roomId    String
@@ -64,10 +94,11 @@ model DrawnNumber {
   @@schema("public")
 }
 
+// 「ビンゴ！」申告
 model BingoClaim {
   id           String    @id @default(uuid())
   roomId       String
-  userId       String?   
+  userId       String?   // ← User.id(UUID) を参照
   displayName  String?
   cardId       String?
   createdAt    DateTime  @default(now())
@@ -76,7 +107,7 @@ model BingoClaim {
   user         User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([roomId, createdAt])
-  @@index([userId]) // ← 追加（検索高速化）
+  @@index([userId])
   @@map("bingo_claims")
   @@schema("public")
 }
