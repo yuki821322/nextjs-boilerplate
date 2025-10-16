@@ -65,8 +65,11 @@ export async function GET(request: NextRequest) {
 
     // 4) セッションCookieをセット → リダイレクト
     const token = signSession({ sub, uid: dbUser.id })
-    const redirectUrl = dbUser.nickname ? state : `${process.env.AUTH0_BASE_URL}/set-nickname`
 
+    // ニックネーム登録済みなら state へ、未登録なら /set-nickname へ
+    console.log('dbUser.nickname=', dbUser.nickname)
+    const redirectUrl = dbUser.nickname ? state : `${process.env.APP_BASE_URL}/set-nickname`
+    console.log('redirect to', redirectUrl)
     const res = NextResponse.redirect(redirectUrl)
     console.log('set cookie')
     res.cookies.set(cookieName, token, cookieOptions) // ← ★重要：Set-Cookie
