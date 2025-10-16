@@ -13,23 +13,23 @@ datasource db {
 
 // ---------- models ----------
 
-// アプリ内の主キーは UUID。メールを一意にして、人（利用者）を表す
+
 model User {
-  id         String        @id @default(uuid())
-  email      String        @unique
-  name       String?
-  picture    String?
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
-
-  // 各種ログイン手段（Auth0 の sub を含む）を束ねる
-  identities Identity[]
-
-  // 既存の関係
-  claims     BingoClaim[]
-
+  id             String        @id @default(uuid())
+  auth0Sub       String        @unique
+  email          String?
+  name           String?
+  picture        String?
+  nickname       String?       @unique
+  emailVerified  Boolean?     
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  identities     Identity[]
+  claims         BingoClaim[]
   @@schema("public")
 }
+
+
 
 // ログイン手段（IdP）を表す。Auth0 の sub をここに格納
 // provider: "google-oauth2" / "auth0" / "apple" など

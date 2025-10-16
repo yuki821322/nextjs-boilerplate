@@ -1,33 +1,36 @@
-import { auth0 } from "@/lib/auth0";
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from 'next/server'
 
-export async function GET(request: NextRequest) {
+export async function GET(req: NextRequest) {
   try {
-    const url = new URL(request.url);
-    const returnTo = url.searchParams.get('returnTo') || process.env.AUTH0_BASE_URL!;
-    const screenHint = url.searchParams.get('screen_hint');
-    
-    // Build authorization parameters
-    const authParams: Record<string, string> = {
-      response_type: 'code',
-      client_id: process.env.AUTH0_CLIENT_ID!,
-      redirect_uri: `${process.env.AUTH0_BASE_URL}/api/auth/callback`,
-      scope: 'openid profile email',
-      state: encodeURIComponent(returnTo)
-    };
+    const url = new URL(req.url)
+    const returnTo = url.searchParams.get('returnTo') || process.env.AUTH0_BASE_URL!
+    const screenHint = url.searchParams.get('screen_hint') // 'signup' or null
 
-    // Add screen_hint for signup
-    if (screenHint === 'signup') {
-      authParams.screen_hint = 'signup';
+    if (!process.env.AUTH0_DOMAIN || !process.env.AUTH0_CLIENT_ID || !process.env.AUTH0_BASE_URL) {
+      console.error('[login] Missing env vars')
+      return NextResponse.json({ error: 'env not set' }, { status: 500 })
     }
-    
-    // Redirect to Auth0 login/signup
-    const loginUrl = `https://${process.env.AUTH0_DOMAIN}/authorize?` + 
-      new URLSearchParams(authParams);
 
-    return Response.redirect(loginUrl);
-  } catch (error) {
-    console.error('Login endpoint error:', error);
-    return Response.json({ error: 'Login failed' }, { status: 500 });
+    const redirectUri = `${process.env.AUTH0_BASE_URL}/api/auth/callback`
+
+    const authParams = new URLSearchParams({
+      response_type: 'code',
+      client_id: process.env.AUTH0_CLIENT_ID,
+      redirect_uri: redirectUri,
+      scope: 'openid profile email',
+      // state は“そのまま”入れてOK（URLSearchParamsがエンコードしてくれる）
+      state: returnTo,
+    })
+
+    // サインアップ誘導したい時だけ付与
+    if (screenHint === 'signup') {
+      authParams.set('screen_hint', 'signup')
+    }
+
+    const loginUrl = `https://${process.env.AUTH0_DOMAIN}/authorize?${authParams.toString()}`
+    return NextResponse.redirect(loginUrl)
+  } catch (err) {
+    console.error('[login] error', err)
+    return NextResponse.json({ error: 'Login failed' }, { status: 500 })
   }
 }

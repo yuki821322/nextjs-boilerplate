@@ -1,125 +1,78 @@
 // app/api/auth/callback/route.ts
-import { PrismaClient } from "@/app/generated/prisma";
-import { NextRequest } from "next/server";
+import { PrismaClient } from '@/app/generated/prisma'
+import { NextRequest, NextResponse } from 'next/server'
+import { signSession, cookieName, cookieOptions } from '@/lib/session'
 
-const prisma = new PrismaClient();
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+const prisma = new PrismaClient()
 
 export async function GET(request: NextRequest) {
   try {
-    const url = new URL(request.url);
-    const code = url.searchParams.get("code");
-    const state = url.searchParams.get("state");
+    const url = new URL(request.url)
+    const code = url.searchParams.get('code')
+    const state = url.searchParams.get('state') || `${process.env.AUTH0_BASE_URL}/`
+    if (!code) return NextResponse.redirect(`${process.env.AUTH0_BASE_URL}/?error=missing_code`)
 
-    if (!code) {
-      return Response.redirect(`${process.env.AUTH0_BASE_URL}/?error=missing_code`);
-    }
-
-    // --- 1) 認可コード → アクセストークン交換 ---
-    const tokenResponse = await fetch(`https://${process.env.AUTH0_DOMAIN}/oauth/token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
+    // 1) トークン交換
+    const tokenRes = await fetch(`https://${process.env.AUTH0_DOMAIN}/oauth/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        grant_type: "authorization_code",
+        grant_type: 'authorization_code',
         client_id: process.env.AUTH0_CLIENT_ID!,
         client_secret: process.env.AUTH0_CLIENT_SECRET!,
         code,
         redirect_uri: `${process.env.AUTH0_BASE_URL}/api/auth/callback`,
       }),
-    });
-
-    if (!tokenResponse.ok) {
-      console.error("Token exchange failed:", await tokenResponse.text());
-      return Response.redirect(`${process.env.AUTH0_BASE_URL}/?error=token_exchange_failed`);
+    })
+    if (!tokenRes.ok) {
+      console.error('[callback] token exchange failed', await tokenRes.text())
+      return NextResponse.redirect(`${process.env.AUTH0_BASE_URL}/?error=token_exchange_failed`)
     }
+    const { access_token } = await tokenRes.json()
+    if (!access_token) return NextResponse.redirect(`${process.env.AUTH0_BASE_URL}/?error=missing_access_token`)
 
-    const tokens = await tokenResponse.json();
-
-    // --- 2) /userinfo でユーザープロフィール取得 ---
-    const userResponse = await fetch(`https://${process.env.AUTH0_DOMAIN}/userinfo`, {
-      headers: { Authorization: `Bearer ${tokens.access_token}` },
-    });
-
-    if (!userResponse.ok) {
-      console.error("User info fetch failed:", await userResponse.text());
-      return Response.redirect(`${process.env.AUTH0_BASE_URL}/?error=user_info_failed`);
+    // 2) ユーザー情報取得（scope: openid profile email を付けておく）
+    const ui = await fetch(`https://${process.env.AUTH0_DOMAIN}/userinfo`, {
+      headers: { Authorization: `Bearer ${access_token}` },
+    })
+    if (!ui.ok) {
+      console.error('[callback] userinfo failed', await ui.text())
+      return NextResponse.redirect(`${process.env.AUTH0_BASE_URL}/?error=userinfo_failed`)
     }
+    console.log(`fetched userinfo: ${ui.status}`)
+    const user = await ui.json()
 
-    const userData = (await userResponse.json()) as {
-      sub?: string;
-      email?: string;
-      email_verified?: boolean;
-      name?: string;
-      picture?: string;
-    };
+    const sub: string = user.sub
+    const email: string | undefined = user.email
+    if (!sub) return NextResponse.redirect(`${process.env.AUTH0_BASE_URL}/?error=missing_sub`)
 
-    // --- 3) セーフティチェック ---
-    if (!userData.email) {
-      return Response.redirect(`${process.env.AUTH0_BASE_URL}/?error=email_missing`);
-    }
-    const allowUnverified = process.env.ALLOW_UNVERIFIED_EMAILS === "true";
-    if (!allowUnverified && userData.email_verified !== true) {
-      return Response.redirect(`${process.env.AUTH0_BASE_URL}/?error=email_not_verified`);
-    }
-    if (!userData.sub) {
-      return Response.redirect(`${process.env.AUTH0_BASE_URL}/?error=sub_missing`);
-    }
-
-    // --- 4) sub を Identity 情報に分解 ---
-    const sub = String(userData.sub);                 // 例: "google-oauth2|123456"
-    const [providerFromSub] = sub.split("|");         // 例: "google-oauth2"
-    const provider = providerFromSub ?? "auth0";
-    const providerSub = sub;                          // 複合ユニークの片方
-
-    // --- 5) User（人）を email で集約 ---
-    let appUser = await prisma.user.findUnique({ where: { email: userData.email } });
-
-    if (!appUser) {
-      appUser = await prisma.user.create({
-        data: {
-          email: userData.email,
-          name: userData.name,
-          picture: userData.picture,
-        },
-      });
-    } else {
-      appUser = await prisma.user.update({
-        where: { id: appUser.id },
-        data: { name: userData.name, picture: userData.picture },
-      });
-    }
-
-    // --- 6) Identity を upsert ---
-    // 未認証を許可する場合でも、Identity の紐付けは verified=true の時だけにする運用も可能。
-    const shouldAttachIdentity = userData.email_verified === true || allowUnverified;
-    if (shouldAttachIdentity) {
-      await prisma.identity.upsert({
-        where: { provider_providerSub: { provider, providerSub } },
-        update: {},
-        create: { provider, providerSub, userId: appUser.id },
-      });
-    }
-
-    // --- 7) セッションクッキーを付与してアプリへ戻す ---
-    const redirectUrl = state ? decodeURIComponent(state) : (process.env.AUTH0_BASE_URL as string);
-
-    const cookieOptions = [
-      `auth_token=${tokens.access_token}`,
-      "HttpOnly",
-      "Path=/",
-      "Max-Age=3600",
-      "SameSite=Lax",
-    ];
-    if (process.env.NODE_ENV === "production") cookieOptions.push("Secure");
-
-    return new Response(null, {
-      status: 302,
-      headers: {
-        Location: redirectUrl,
-        "Set-Cookie": cookieOptions.join("; "),
+    // 3) DB 同期（email は来ていれば保存）
+    const dbUser = await prisma.user.upsert({
+      where: { auth0Sub: sub },
+      update: { // 既存更新
+        ...(email ? { email } : {}),
       },
-    });
-  } catch (error) {
-    console.error("Callback endpoint error:", error);
-    return Response.redirect(`${process.env.AUTH0_BASE_URL}/?error=callback_failed`);
+      create: { // 新規登録
+        auth0Sub: sub,
+        email: email, // emailはnullable推奨
+        name: user.name ?? null,
+        picture: user.picture ?? null,
+      },
+    })
+
+    // 4) セッションCookieをセット → リダイレクト
+    const token = signSession({ sub, uid: dbUser.id })
+    const redirectUrl = dbUser.nickname ? state : `${process.env.AUTH0_BASE_URL}/set-nickname`
+
+    const res = NextResponse.redirect(redirectUrl)
+    console.log('set cookie')
+    res.cookies.set(cookieName, token, cookieOptions) // ← ★重要：Set-Cookie
+    return res
+  } catch (err) {
+    console.error('[Auth callback error]', err)
+    return NextResponse.redirect(`${process.env.AUTH0_BASE_URL}/?error=auth_failed`)
   }
 }
