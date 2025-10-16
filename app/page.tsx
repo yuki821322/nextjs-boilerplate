@@ -1,3 +1,4 @@
+// app/bingo-card/page.tsx
 'use client'
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
@@ -42,38 +43,38 @@ function generateNewCard(): CardCell[][] {
 }
 
 // =========================
-// 最大カード数（localStorage）
+/** 最大カード数（localStorage） */
 // =========================
-function useMaxCards(userKey: string, primingDefault = 3) {
-  const storageKey = `bingo-maxcards-${userKey}`
-  const [maxCards, setMaxCards] = useState<number>(1)
+function useMaxCards(userKey: string, primingDefault = 1) {
+  // ★ 旧: bingo-maxcards- → 新: bingo-maxcards-v2-
+  const storageKey = `bingo-maxcards-v2-${userKey}`
+  const [maxCards, setMaxCardsState] = useState<number>(1)
 
   useEffect(() => {
     const read = () => {
       const raw = localStorage.getItem(storageKey)
       if (raw == null) {
+        // v2 は存在しなければ必ず primingDefault（＝1）で初期化
         localStorage.setItem(storageKey, String(primingDefault))
-        setMaxCards(primingDefault)
+        setMaxCardsState(primingDefault)
       } else {
         const val = Math.max(1, Number(raw || 1))
-        setMaxCards(Number.isFinite(val) ? val : 1)
+        setMaxCardsState(Number.isFinite(val) ? val : 1)
       }
     }
     try { read() } catch {}
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === storageKey) read()
-    }
+    const onStorage = (e: StorageEvent) => { if (e.key === storageKey) read() }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
   }, [storageKey, primingDefault])
 
-  const write = (n: number) => {
+  const setMaxCards = (n: number) => {
     const v = Math.max(1, Math.min(3, Math.floor(n)))
     localStorage.setItem(storageKey, String(v))
-    setMaxCards(v)
+    setMaxCardsState(v)
   }
 
-  return { maxCards, setMaxCards: write }
+  return { maxCards, setMaxCards }
 }
 
 // =========================
@@ -117,7 +118,7 @@ function usePersistentCard(userId: string | null, cardIndex: number) {
 }
 
 // =========================
-// 抽選履歴（仮：8秒ごと）
+// 抽選履歴（公式セット表示用）
 // =========================
 function useOfficialDraws() {
   const [draws, setDraws] = useState<number[]>([])
@@ -128,7 +129,7 @@ function useOfficialDraws() {
         const res = await fetch('/api/draw-number', { cache: 'no-store' })
         if (!res.ok) return
         const json = await res.json()
-        if (mounted) setDraws((json.history ?? []).map((h: any) => h.number))
+        if (mounted) setDraws((json.history ?? []).map((h: any) => Number(h.number)).filter(Number.isFinite))
       } catch {}
     }
     fetchOnce()
@@ -139,7 +140,7 @@ function useOfficialDraws() {
 }
 
 // =========================
-// チルト + シャイン
+// チルト + シャイン（見た目）
 // =========================
 function useTilt(max = 12) {
   const [style, setStyle] = useState<React.CSSProperties>({})
@@ -206,7 +207,13 @@ function TiltCard({ children }: { children: React.ReactNode }) {
 // =========================
 // コード入力欄（+1 / +2）
 // =========================
-function CodeRedeemer({ userKey, onApplied }: { userKey: string; onApplied?: (n: number) => void }) {
+function CodeRedeemer({
+  userKey,
+  onApplied,
+}: {
+  userKey: string
+  onApplied?: (newMax: number) => void
+}) {
   const [code, setCode] = useState('')
   const [msg, setMsg] = useState('')
   const norm = (v: string) => v.replace(/\s+/g, '').toUpperCase().replace(/[^A-Z0-9-]/g, '')
@@ -224,11 +231,11 @@ function CodeRedeemer({ userKey, onApplied }: { userKey: string; onApplied?: (n:
       })
       const data = res.ok ? await res.json() : {}
       const added = Number.isFinite(Number(data?.added)) ? Number(data.added) : expectedAdd
-      const cur = Number(localStorage.getItem(`bingo-maxcards-${userKey}`) || 1)
+      const cur = Number(localStorage.getItem(`bingo-maxcards-v2-${userKey}`) || 1)
       const newMax = Math.min(3, cur + added)
-      localStorage.setItem(`bingo-maxcards-${userKey}`, String(newMax))
+      localStorage.setItem(`bingo-maxcards-v2-${userKey}`, String(newMax))
       setMsg(`カード +${added}枚（最大${newMax}枚）`)
-      onApplied?.(newMax)
+      onApplied?.(newMax) // ← 同タブ即時反映
       setCode('')
     } catch {
       setMsg('認証エラー')
@@ -264,24 +271,88 @@ function CodeRedeemer({ userKey, onApplied }: { userKey: string; onApplied?: (n:
 }
 
 // =========================
-// ビンゴボード
+// ビンゴ数カウント
+// =========================
+function countBingosBy(
+  card: CardCell[][],
+  isFilled: (r: number, c: number) => boolean
+): number {
+  let c = 0
+  // 横
+  for (let r = 0; r < 5; r++) if ([0,1,2,3,4].every(i => isFilled(r, i))) c++
+  // 縦
+  for (let i = 0; i < 5; i++) if ([0,1,2,3,4].every(r => isFilled(r, i))) c++
+  // 斜め
+  if ([0,1,2,3,4].every(i => isFilled(i, i))) c++
+  if ([0,1,2,3,4].every(i => isFilled(i, 4 - i))) c++
+  return c
+}
+
+function countBingos(card: CardCell[][]): number {
+  return countBingosBy(card, (r, c) => card[r][c].marked)
+}
+
+// =========================
+// BingoBoard 
 // =========================
 function BingoBoard({ userId, index }: { userId: string | null; index: number }) {
-  const { card, setCard, regenerate } = usePersistentCard(userId, index)
+  const { card, setCard } = usePersistentCard(userId, index)
   const officialSet = useOfficialDraws()
+
+  // 押したマスの切り替え
   const toggle = (r: number, c: number) => {
     setCard(prev => {
       if (!prev) return prev
       const next = prev.map(row => row.map(cell => ({ ...cell })))
-      next[r][c].marked = !next[r][c].marked
+      const cell = next[r][c]
+      // 抽選番号が出ているマスだけ押せる（まだ出てない番号は押せない）
+      if (cell.value !== null && officialSet.has(cell.value)) {
+        cell.marked = !cell.marked
+      }
       return next
     })
   }
+
+  // ★ BINGO判定：FREE + 押された(marked)のみが対象（抽選は見た目だけ）
+  const bingoCount = useMemo(() => {
+    if (!card) return 0
+    return countBingosBy(card, (r, c) => {
+      const cell = card[r][c]
+      const isFree = cell.value === null
+      return isFree || cell.marked
+    })
+  }, [card])
+
+  const isBingo = bingoCount > 0
+
+  const onBingoClick = () => {
+    alert('BINGO!! 🎉')
+    console.log('BINGO申告', { userId, index, bingoCount })
+  }
+
   return (
     <section className="mt-4">
       <div className="flex justify-center">
         <TiltCard>
-          <div className="w-[min(94vw,82vh)] aspect-square p-2">
+          <div className="relative w-[min(94vw,82vh)] aspect-square p-2">
+
+            {/* BINGOボタン（サイズUP） */}
+            {isBingo && (
+              <button
+                onClick={onBingoClick}
+                className="absolute left-1/2 top-4 z-10 -translate-x-1/2
+                           rounded-full bg-emerald-600
+                           px-10 md:px-14 py-4 md:py-5
+                           text-3xl md:text-4xl font-extrabold text-white
+                           shadow-2xl ring-8 ring-emerald-400/60
+                           hover:scale-[1.04] active:scale-[0.98]
+                           transition-transform animate-pulse"
+              >
+                BINGO!
+              </button>
+            )}
+
+            {/* ヘッダー */}
             <div className="grid grid-cols-5 gap-2 p-1">
               {['B', 'I', 'N', 'G', 'O'].map(h => (
                 <div key={h} className="rounded-xl bg-gray-100 py-2 text-center text-xl font-extrabold text-gray-800 ring-1 ring-gray-200">
@@ -289,6 +360,8 @@ function BingoBoard({ userId, index }: { userId: string | null; index: number })
                 </div>
               ))}
             </div>
+
+            {/* 盤面 */}
             {!card ? (
               <div className="grid h-[calc(100%-3.25rem)] grid-cols-5 gap-2 p-1">
                 {Array.from({ length: 25 }).map((_, i) => (
@@ -301,19 +374,25 @@ function BingoBoard({ userId, index }: { userId: string | null; index: number })
                   row.map((cell, c) => {
                     const isFree = cell.value === null
                     const isMarked = cell.marked
-                    const official = cell.value !== null && officialSet.has(cell.value)
+                    const isOfficial = cell.value !== null && officialSet.has(cell.value)
+                    const canPress = isOfficial || isFree // 抽選済みまたはFREEなら押せる
+
                     const base = isFree
                       ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
                       : isMarked
-                      ? 'border-indigo-400 bg-indigo-50 text-indigo-700'
+                      ? 'border-indigo-500 bg-indigo-100 text-indigo-700'
+                      : isOfficial
+                      ? 'border-amber-400 bg-amber-50 text-amber-700'
                       : 'border-gray-300 bg-white text-gray-800'
+
                     return (
                       <button
                         key={`${r}-${c}`}
+                        disabled={!canPress}
                         onClick={() => toggle(r, c)}
-                        className={`relative flex items-center justify-center rounded-xl border text-2xl font-bold transition active:scale-[0.98] ${base} ${
-                          official ? 'ring-2 ring-indigo-400' : 'ring-0'
-                        }`}
+                        className={`relative flex items-center justify-center rounded-xl border text-2xl font-bold transition active:scale-[0.97] ${base} ${
+                          isMarked ? 'ring-2 ring-indigo-400' : ''
+                        } disabled:opacity-50`}
                       >
                         {isFree ? 'FREE' : cell.value}
                       </button>
@@ -330,10 +409,9 @@ function BingoBoard({ userId, index }: { userId: string | null; index: number })
 }
 
 // =========================
-// カードカルーセル
+// カードカルーセル（maxCards を親から受け取る）
 // =========================
-function CardsCarousel({ userId }: { userId: string }) {
-  const { maxCards } = useMaxCards(userId, 3)
+function CardsCarousel({ userId, maxCards }: { userId: string; maxCards: number }) {
   const [index, setIndex] = useState(0)
   const ref = useRef<HTMLDivElement>(null)
   const onScroll = () => {
@@ -368,40 +446,44 @@ function CardsCarousel({ userId }: { userId: string }) {
 export default function BingoCardPage() {
   const [user, setUser] = useState<any>(null)
   const [loading, setLoading] = useState(true)
-  useEffect(() => {
-  fetch('/api/auth/profile')
-    .then(async (r) => {
-      if (!r.ok) return
-      const data = await r.json()
-      setUser(data)
-    })
-    .finally(() => setLoading(false))
-}, [])
 
-  if (loading) return <div className="flex items-center justify-center min-h-screen">Loading...</div>
-  if (!user) return <LandingPage />
-  const key = user.sub || user.email || 'guest'
+  useEffect(() => {
+    fetch('/api/auth/profile')
+      .then(async (r) => {
+        if (!r.ok) return
+        const data = await r.json()
+        setUser(data)
+      })
+      .finally(() => setLoading(false))
+  }, [])
+
+  // ★ Hooksは条件分岐より前で“常に”呼ぶ
+  const key: string = user?.sub ?? user?.email ?? 'guest'
+  const { maxCards, setMaxCards } = useMaxCards(key, 1) // 初期1枚
+
+  if (loading) {
+    return <div className="flex items-center justify-center min-h-screen">Loading...</div>
+  }
+
+  if (!user) {
+    // ログイン前でも useMaxCards は既に呼ばれている（key は 'guest'）
+    return <LandingPage />
+  }
+
+  // 以降はログイン後
   return (
     <div className="min-h-screen bg-gray-50">
       <Navbar />
       <main className="mx-auto max-w-screen-md px-4 pb-8 pt-4 sm:pt-6">
         <h1 className="text-center text-3xl font-bold text-gray-800">Mobile Bingo</h1>
         <p className="mt-2 text-center text-gray-500">Welcome, {user.name || user.email}</p>
-        <CodeRedeemer userKey={key} />
-        <CardsCarousel userId={key} />
+
+        {/* コード適用で同タブ即時 maxCards を更新 */}
+        <CodeRedeemer userKey={key} onApplied={setMaxCards} />
+
+        {/* カードは maxCards 枚（初期1、コードで増える） */}
+        <CardsCarousel userId={key} maxCards={maxCards} />
       </main>
     </div>
   )
-}
-
-// =========================
-// ビンゴ数カウント
-// =========================
-function countBingos(card: CardCell[][]): number {
-  let c = 0
-  for (let r = 0; r < 5; r++) if (card[r].every(v => v.marked)) c++
-  for (let i = 0; i < 5; i++) if (card.every(r => r[i].marked)) c++
-  if ([0, 1, 2, 3, 4].every(i => card[i][i].marked)) c++
-  if ([0, 1, 2, 3, 4].every(i => card[i][4 - i].marked)) c++
-  return c
 }
