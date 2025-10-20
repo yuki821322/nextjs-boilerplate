@@ -458,15 +458,18 @@ export default function BingoCardPage() {
   }, [])
 
   // ★ Hooksは条件分岐より前で“常に”呼ぶ
-  const key: string = user?.sub ?? user?.email ?? 'guest'
-  const { maxCards, setMaxCards } = useMaxCards(key, 1) // 初期1枚
+  // 保存やローカルストレージのキーは「変わらない識別子」を使う（ニックネームは使わない）
+  const uid: string = user?.auth0Sub ?? user?.sub ?? user?.id ?? user?.email ?? 'guest'
+  // 画面表示はニックネーム優先
+  const displayName: string = user?.nickname ?? user?.name ?? user?.email ?? 'Guest'
+  const { maxCards, setMaxCards } = useMaxCards(uid, 1) // 初期1枚
 
   if (loading) {
     return <div className="flex items-center justify-center min-h-screen">Loading...</div>
   }
 
   if (!user) {
-    // ログイン前でも useMaxCards は既に呼ばれている（key は 'guest'）
+    // ログイン前でも useMaxCards は既に呼ばれている（uid は 'guest'）
     return <LandingPage />
   }
 
@@ -476,13 +479,13 @@ export default function BingoCardPage() {
       <Navbar />
       <main className="mx-auto max-w-screen-md px-4 pb-8 pt-4 sm:pt-6">
         <h1 className="text-center text-3xl font-bold text-gray-800">Mobile Bingo</h1>
-        <p className="mt-2 text-center text-gray-500">Welcome, {user.name || user.email}</p>
+        <p className="mt-2 text-center text-gray-500">Welcome, {displayName}</p>
 
         {/* コード適用で同タブ即時 maxCards を更新 */}
-        <CodeRedeemer userKey={key} onApplied={setMaxCards} />
+        <CodeRedeemer userKey={uid} onApplied={setMaxCards} />
 
         {/* カードは maxCards 枚（初期1、コードで増える） */}
-        <CardsCarousel userId={key} maxCards={maxCards} />
+        <CardsCarousel userId={uid} maxCards={maxCards} />
       </main>
     </div>
   )

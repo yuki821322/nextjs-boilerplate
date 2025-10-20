@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'missing user_id' }, { status: 400 })
     }
 
-    // auth0Sub or id のどちらかに対応
+    // auth0Sub / id どちらでもOK
     const user = await prisma.user.findFirst({
       where: { OR: [{ auth0Sub: userId }, { id: userId }] },
       select: { nickname: true },
@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
 }
 
 // =======================
-// POST: ニックネーム登録 / 変更
+// POST: ニックネーム登録 / 変更（auth0Sub / id 両対応）
 // =======================
 export async function POST(req: NextRequest) {
   try {
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const trimmed = nickname.trim()
+    const trimmed = String(nickname).trim()
     if (trimmed.length < 2 || trimmed.length > 20) {
       return NextResponse.json(
         { error: 'ニックネームは2〜20文字で入力してください' },
@@ -48,36 +48,57 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    // 🔍 ニックネームの重複チェック
-    const duplicate = await prisma.user.findFirst({
-      where: { nickname: trimmed },
+    // 既存ユーザーを auth0Sub / id の OR で取得
+    const existing = await prisma.user.findFirst({
+      where: { OR: [{ auth0Sub: user_id }, { id: user_id }] },
+      select: { id: true, auth0Sub: true },
     })
-    if (duplicate && duplicate.auth0Sub !== user_id && duplicate.id !== user_id) {
+
+    // 自分以外の重複チェック
+    const duplicate = await prisma.user.findFirst({
+      where: {
+        nickname: trimmed,
+        NOT: existing
+          ? { id: existing.id }
+          : { OR: [{ auth0Sub: user_id }, { id: user_id }] },
+      },
+      select: { id: true },
+    })
+    if (duplicate) {
       return NextResponse.json(
         { error: 'このニックネームは既に使われています' },
         { status: 409 }
       )
     }
 
-    // 🧩 upsertで登録 or 更新
-    const user = await prisma.user.upsert({
-      where: { auth0Sub: user_id },
-      update: {
-        nickname: trimmed,
-        updatedAt: new Date(),
-      },
-      create: {
-        auth0Sub: user_id,
-        email: '', // Auth0ログイン後に自動更新される場合は空でOK
-        nickname: trimmed,
-      },
-    })
+    // 更新 or 新規作成
+    let user
+    if (existing) {
+      user = await prisma.user.update({
+        where: { id: existing.id }, // ← id で確実に更新
+        data: { nickname: trimmed, updatedAt: new Date() },
+        select: { nickname: true },
+      })
+    } else {
+      user = await prisma.user.create({
+        data: {
+          auth0Sub: user_id, // 初回は auth0Sub に保存
+          email: '',         // 後で Auth0 同期で更新する前提なら空でOK
+          nickname: trimmed,
+        },
+        select: { nickname: true },
+      })
+    }
 
-    return NextResponse.json({
-      ok: true,
-      nickname: user.nickname,
-    })
-  } catch (err) {
+    return NextResponse.json({ ok: true, nickname: user.nickname })
+  } catch (err: any) {
+    // Prisma 一意制約（例: nickname に UNIQUE 付けてる場合）の競合も 409 に揃える
+    if (err?.code === 'P2002') {
+      return NextResponse.json(
+        { error: 'このニックネームは既に使われています' },
+        { status: 409 }
+      )
+    }
     console.error('[POST /display-name]', err)
     return NextResponse.json({ error: 'server error' }, { status: 500 })
   }

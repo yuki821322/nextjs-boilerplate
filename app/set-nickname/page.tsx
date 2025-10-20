@@ -7,6 +7,7 @@ export default function SetNicknamePage() {
   const [nickname, setNickname] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
     fetch('/api/auth/profile')
@@ -21,23 +22,38 @@ export default function SetNicknamePage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!nickname.trim()) return
+    const trimmed = nickname.trim()
+    if (!trimmed) return
+
+    // ✅ auth0Sub を最優先に送る（なければ sub → id）
+    const userId = user?.auth0Sub ?? user?.sub ?? user?.id
+    if (!userId) {
+      setMessage('❌ ユーザーIDを取得できませんでした')
+      return
+    }
+
+    setSubmitting(true)
+    setMessage('')
     try {
       const res = await fetch('/api/auth/profile/display-name', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: user.sub, nickname }),
+        body: JSON.stringify({ user_id: userId, nickname: trimmed }),
       })
+
       if (res.status === 409) {
         setMessage('⚠️ このニックネームは既に使用されています')
       } else if (res.ok) {
         setMessage('✅ 登録完了！リダイレクト中...')
         setTimeout(() => (window.location.href = '/'), 1200)
       } else {
-        setMessage('❌ 登録に失敗しました')
+        const err = await res.json().catch(() => ({}))
+        setMessage(`❌ 登録に失敗しました${err?.error ? `：${err.error}` : ''}`)
       }
     } catch {
       setMessage('❌ 通信エラー')
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -59,13 +75,16 @@ export default function SetNicknamePage() {
             onChange={(e) => setNickname(e.target.value)}
             maxLength={20}
             placeholder="例：ゆうき777"
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:ring-2 focus:ring-indigo-500"
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:ring-2 focus:ring-indigo-500"
+            autoComplete="nickname"
+            autoFocus
           />
           <button
             type="submit"
-            className="w-full rounded-lg bg-indigo-600 py-2 text-white font-semibold hover:bg-indigo-700"
+            disabled={submitting}
+            className="w-full rounded-lg bg-indigo-600 py-2 text-white font-semibold hover:bg-indigo-700 disabled:opacity-50"
           >
-            登録する
+            {submitting ? '登録中…' : '登録する'}
           </button>
         </form>
         {message && <p className="mt-4 text-center text-sm text-gray-700">{message}</p>}
