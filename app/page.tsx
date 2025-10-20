@@ -2,7 +2,7 @@
 'use client'
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import Navbar from './components/navbar'
+import Navbar from './components/app-nav'
 import LandingPage from './components/landing-page'
 
 // =========================
