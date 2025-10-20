@@ -4,6 +4,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import Navbar from '../components/app-nav'
 import LandingPage from '../components/landing-page'
+import { useSearchParams } from 'next/navigation'
+
 
 // =========================
 // Helpers
@@ -297,7 +299,17 @@ function countBingos(card: CardCell[][]): number {
 // =========================
 // BingoBoard 
 // =========================
-function BingoBoard({ userId, index }: { userId: string | null; index: number }) {
+function BingoBoard({
+  userId,
+  displayName,
+  roomId,
+  index,
+}: {
+  userId: string | null
+  displayName: string
+  roomId: string
+  index: number
+}) {
   const { card, setCard } = usePersistentCard(userId, index)
   const officialSet = useOfficialDraws()
 
@@ -307,7 +319,6 @@ function BingoBoard({ userId, index }: { userId: string | null; index: number })
       if (!prev) return prev
       const next = prev.map(row => row.map(cell => ({ ...cell })))
       const cell = next[r][c]
-      // 抽選番号が出ているマスだけ押せる（まだ出てない番号は押せない）
       if (cell.value !== null && officialSet.has(cell.value)) {
         cell.marked = !cell.marked
       }
@@ -315,7 +326,7 @@ function BingoBoard({ userId, index }: { userId: string | null; index: number })
     })
   }
 
-  // ★ BINGO判定：FREE + 押された(marked)のみが対象（抽選は見た目だけ）
+  // BINGO判定
   const bingoCount = useMemo(() => {
     if (!card) return 0
     return countBingosBy(card, (r, c) => {
@@ -327,36 +338,63 @@ function BingoBoard({ userId, index }: { userId: string | null; index: number })
 
   const isBingo = bingoCount > 0
 
-  const onBingoClick = () => {
-    alert('BINGO!! 🎉')
-    console.log('BINGO申告', { userId, index, bingoCount })
+  // --- BINGOボタン押下処理 ---
+  const onBingoClick = async () => {
+    const lockKey = `bingo-claimed-${roomId}-${userId ?? 'guest'}-${index}`
+    if (localStorage.getItem(lockKey)) {
+      alert('すでにBINGOを申告済みです！')
+      return
+    }
+
+    try {
+      const res = await fetch('/api/bingo-claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roomId,
+          userId,
+          displayName,
+          cardId: String(index),
+        }),
+      })
+      if (res.ok) {
+        localStorage.setItem(lockKey, '1')
+        alert('🎉 BINGO!! 抽選画面に送信しました！')
+      } else {
+        alert('申告に失敗しました')
+      }
+    } catch (e) {
+      console.error('Bingo申告エラー', e)
+      alert('通信エラーが発生しました')
+    }
   }
 
   return (
     <section className="mt-4 mb-6 sm:mb-8">
       <div className="flex justify-center">
         <TiltCard>
-          <div className="
-            relative 
-            w-full 
-            max-w-[min(94vw,600px)]  
-            sm:max-w-[540px]          
-            aspect-square 
-            p-1 
-            mx-auto
-          ">
-            {/* BINGOボタン（サイズUP） */}
+          <div
+            className="
+              relative 
+              w-full 
+              max-w-[min(94vw,600px)]  
+              sm:max-w-[540px]          
+              aspect-square 
+              p-1 
+              mx-auto
+            "
+          >
+            {/* BINGOボタン */}
             {isBingo && (
               <button
                 onClick={onBingoClick}
                 className="absolute left-1/2 top-3 sm:top-4 z-10 -translate-x-1/2
-                          rounded-full bg-emerald-600
-                          px-8 sm:px-10 md:px-14 py-3 sm:py-4 md:py-5
-                          text-2xl sm:text-3xl md:text-4xl font-extrabold text-white
-                          shadow-2xl ring-8 ring-emerald-400/60
-                          hover:scale-[1.04] active:scale-[0.98]
-                          transition-transform animate-pulse"
-
+                           rounded-full bg-emerald-600
+                           px-8 sm:px-10 md:px-14 py-3 sm:py-4 md:py-5
+                           text-2xl sm:text-3xl md:text-4xl font-extrabold text-white
+                           shadow-2xl ring-8 ring-emerald-400/60
+                           hover:scale-[1.04] active:scale-[0.98]
+                           transition-transform animate-pulse"
               >
                 BINGO!
               </button>
@@ -368,14 +406,13 @@ function BingoBoard({ userId, index }: { userId: string | null; index: number })
                 <div
                   key={h}
                   className="rounded-xl bg-gray-100 py-1.5 sm:py-2 text-center
-                            text-[clamp(16px,5.2vw,22px)] font-extrabold text-gray-800
-                            ring-1 ring-gray-200"
+                             text-[clamp(16px,5.2vw,22px)] font-extrabold text-gray-800
+                             ring-1 ring-gray-200"
                 >
                   {h}
                 </div>
               ))}
             </div>
-
 
             {/* 盤面 */}
             {!card ? (
@@ -384,7 +421,6 @@ function BingoBoard({ userId, index }: { userId: string | null; index: number })
                   <div key={i} className="rounded-xl border border-gray-200 bg-gray-100 animate-pulse" />
                 ))}
               </div>
-
             ) : (
               <div className="grid h-[calc(100%-3.25rem)] grid-cols-5 gap-1 sm:gap-2 p-1">
                 {card.map((row, r) =>
@@ -408,8 +444,8 @@ function BingoBoard({ userId, index }: { userId: string | null; index: number })
                         disabled={!canPress}
                         onClick={() => toggle(r, c)}
                         className={`relative flex items-center justify-center rounded-xl border
-                                    text-[clamp(18px,5.4vw,28px)]  // ← 可変フォント
-                                    min-h-[48px] sm:min-h-[56px]    // ← タップ領域確保
+                                    text-[clamp(18px,5.4vw,28px)]
+                                    min-h-[48px] sm:min-h-[56px]
                                     font-bold transition active:scale-[0.97] ${base} ${
                                       isMarked ? 'ring-2 ring-indigo-400' : ''
                                     } disabled:opacity-50`}
@@ -428,10 +464,22 @@ function BingoBoard({ userId, index }: { userId: string | null; index: number })
   )
 }
 
+
 // =========================
 // カードカルーセル（maxCards を親から受け取る）
 // =========================
-function CardsCarousel({ userId, maxCards }: { userId: string; maxCards: number }) {
+function CardsCarousel({
+    userId,
+    displayName,
+    roomId,
+    maxCards,
+  }: {
+    userId: string
+    displayName: string
+    roomId: string
+    maxCards: number
+  }) 
+ {
   const [index, setIndex] = useState(0)
   const ref = useRef<HTMLDivElement>(null)
   const onScroll = () => {
@@ -450,10 +498,14 @@ function CardsCarousel({ userId, maxCards }: { userId: string; maxCards: number 
 
         <div className="flex" style={{ width: '100%', scrollSnapType: 'x mandatory' }}>
           {Array.from({ length: maxCards }).map((_, i) => (
-            <div key={i} className="min-w-full shrink-0 snap-center px-0 sm:px-2">
-              <BingoBoard userId={userId} index={i} />
+            <div key={i} className="w-full shrink-0 snap-center px-2">
+              <BingoBoard
+                userId={userId}
+                displayName={displayName}
+                roomId={roomId}
+                index={i}
+              />
             </div>
-
           ))}
         </div>
       </div>
@@ -484,42 +536,37 @@ export default function BingoCardPage() {
       .finally(() => setLoading(false))
   }, [])
 
-  // ★ Hooksは条件分岐より前で“常に”呼ぶ
-  // 保存やローカルストレージのキーは「変わらない識別子」を使う（ニックネームは使わない）
+  // ←★ ここに入れる！！
+  const search = useSearchParams()
+  const roomId = search.get('roomId') ?? 'default-room'
+
   const uid: string = user?.auth0Sub ?? user?.sub ?? user?.id ?? user?.email ?? 'guest'
-  // 画面表示はニックネーム優先
   const displayName: string = user?.nickname ?? user?.name ?? user?.email ?? 'Guest'
-  const { maxCards, setMaxCards } = useMaxCards(uid, 1) // 初期1枚
+  const { maxCards } = useMaxCards(uid, 1)
 
   if (loading) {
     return <div className="flex items-center justify-center min-h-screen">Loading...</div>
   }
 
   if (!user) {
-    // ログイン前でも useMaxCards は既に呼ばれている（uid は 'guest'）
     return <LandingPage />
   }
 
-  // 以降はログイン後
   return (
-    <div className="min-h-screen bg-gray-50 overflow-x-hidden">
-      
-
+    <div className="min-h-dvh bg-gray-50 overflow-x-hidden">
       <Navbar />
-      <main className="mx-auto max-w-screen-md px-4 pb-0 pt-8 sm:pt-25 mt-8">
+      <main className="mx-auto max-w-screen-md px-4 pb-0 pt-8 sm:pt-10 mt-8">
         <h1 className="text-center text-3xl font-bold text-gray-800">Mobile Bingo</h1>
         <p className="mt-2 text-center text-gray-500">Welcome, {displayName}</p>
 
-        {/* コード適用で同タブ即時 maxCards を更新 */}
-        <CodeRedeemer userKey={uid} onApplied={setMaxCards} />
-
-        {/* カードは maxCards 枚（初期1、コードで増える） */}
-        <CardsCarousel userId={uid} maxCards={maxCards} />
+        {/* ここでroomIdを渡す */}
+        <CardsCarousel
+          userId={uid}
+          displayName={displayName}
+          roomId={roomId}
+          maxCards={maxCards}
+        />
       </main>
     </div>
   )
 }
-
-
-
-
