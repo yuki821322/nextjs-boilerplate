@@ -1,11 +1,9 @@
-// app/bingo-card/page.tsx
 'use client'
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import Navbar from '../components/app-nav'
 import LandingPage from '../components/landing-page'
 import { useSearchParams } from 'next/navigation'
-
 
 // =========================
 // Helpers
@@ -48,7 +46,6 @@ function generateNewCard(): CardCell[][] {
 /** 最大カード数（localStorage） */
 // =========================
 function useMaxCards(userKey: string, primingDefault = 1) {
-  // ★ 旧: bingo-maxcards- → 新: bingo-maxcards-v2-
   const storageKey = `bingo-maxcards-v2-${userKey}`
   const [maxCards, setMaxCardsState] = useState<number>(1)
 
@@ -56,7 +53,6 @@ function useMaxCards(userKey: string, primingDefault = 1) {
     const read = () => {
       const raw = localStorage.getItem(storageKey)
       if (raw == null) {
-        // v2 は存在しなければ必ず primingDefault（＝1）で初期化
         localStorage.setItem(storageKey, String(primingDefault))
         setMaxCardsState(primingDefault)
       } else {
@@ -122,13 +118,14 @@ function usePersistentCard(userId: string | null, cardIndex: number) {
 // =========================
 // 抽選履歴（公式セット表示用）
 // =========================
-function useOfficialDraws() {
+function useOfficialDraws(roomId: string) {
   const [draws, setDraws] = useState<number[]>([])
   useEffect(() => {
     let mounted = true
     const fetchOnce = async () => {
       try {
-        const res = await fetch('/api/draw-number', { cache: 'no-store' })
+        // ✅ room クエリを付与
+        const res = await fetch(`/api/draw-number?room=${encodeURIComponent(roomId)}`, { cache: 'no-store' })
         if (!res.ok) return
         const json = await res.json()
         if (mounted) setDraws((json.history ?? []).map((h: any) => Number(h.number)).filter(Number.isFinite))
@@ -137,7 +134,7 @@ function useOfficialDraws() {
     fetchOnce()
     const id = setInterval(fetchOnce, 8000)
     return () => { mounted = false; clearInterval(id) }
-  }, [])
+  }, [roomId])
   return new Set(draws)
 }
 
@@ -172,7 +169,7 @@ function useTilt(max = 12) {
 }
 
 function TiltCard({ children }: { children: React.ReactNode }) {
-  const { ref, style, onMove, onLeave } = useTilt(12) // ← 動きの強さは据え置き(=12)
+  const { ref, style, onMove, onLeave } = useTilt(12)
   return (
     <div style={{ perspective: '1200px' }}>
       <div
@@ -181,7 +178,6 @@ function TiltCard({ children }: { children: React.ReactNode }) {
         onMouseLeave={onLeave}
         onTouchMove={onMove as any}
         onTouchEnd={onLeave}
-        // モバイルでの誤ドラッグやテキスト選択抑止
         className="relative select-none touch-pan-y rounded-2xl border bg-white shadow-lg ring-1 ring-gray-200 transition-transform duration-150 will-change-transform hover:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.35)]"
         style={{ transformStyle: 'preserve-3d', ...style }}
       >
@@ -206,7 +202,6 @@ function TiltCard({ children }: { children: React.ReactNode }) {
     </div>
   )
 }
-
 
 // =========================
 // コード入力欄（+1 / +2）
@@ -239,7 +234,7 @@ function CodeRedeemer({
       const newMax = Math.min(3, cur + added)
       localStorage.setItem(`bingo-maxcards-v2-${userKey}`, String(newMax))
       setMsg(`カード +${added}枚（最大${newMax}枚）`)
-      onApplied?.(newMax) // ← 同タブ即時反映
+      onApplied?.(newMax)
       setCode('')
     } catch {
       setMsg('認証エラー')
@@ -253,7 +248,6 @@ function CodeRedeemer({
         <input
           value={code}
           onChange={(e) => setCode(norm(e.target.value))}
-          // placeholder="例: ADD1-ABCD / ADD2-WXYZ"
           className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
           inputMode="text"
           autoCapitalize="characters"
@@ -282,11 +276,8 @@ function countBingosBy(
   isFilled: (r: number, c: number) => boolean
 ): number {
   let c = 0
-  // 横
   for (let r = 0; r < 5; r++) if ([0,1,2,3,4].every(i => isFilled(r, i))) c++
-  // 縦
   for (let i = 0; i < 5; i++) if ([0,1,2,3,4].every(r => isFilled(r, i))) c++
-  // 斜め
   if ([0,1,2,3,4].every(i => isFilled(i, i))) c++
   if ([0,1,2,3,4].every(i => isFilled(i, 4 - i))) c++
   return c
@@ -297,21 +288,33 @@ function countBingos(card: CardCell[][]): number {
 }
 
 // =========================
-// BingoBoard 
+// BingoBoard
 // =========================
 function BingoBoard({
   userId,
   displayName,
   roomId,
   index,
+  debugMode,
 }: {
   userId: string | null
   displayName: string
   roomId: string
   index: number
+  debugMode: boolean
 }) {
   const { card, setCard } = usePersistentCard(userId, index)
-  const officialSet = useOfficialDraws()
+  const officialSet = useOfficialDraws(roomId) // ✅ 部屋別の「出た番号」セット
+
+  // 送信ログ（デバッグ用）
+  const [submits, setSubmits] = useState<Array<{
+    at: string
+    url: string
+    status: number | 'ERR'
+    ok: boolean
+    payload: any
+  }>>([])
+  const [posting, setPosting] = useState(false)
 
   // 押したマスの切り替え
   const toggle = (r: number, c: number) => {
@@ -338,34 +341,57 @@ function BingoBoard({
 
   const isBingo = bingoCount > 0
 
-  // --- BINGOボタン押下処理 ---
+  // --- BINGOボタン押下処理（デバッグはロック無効 & ログを貯める） ---
   const onBingoClick = async () => {
     const lockKey = `bingo-claimed-${roomId}-${userId ?? 'guest'}-${index}`
-    if (localStorage.getItem(lockKey)) {
+
+    if (!debugMode && localStorage.getItem(lockKey)) {
       alert('すでにBINGOを申告済みです！')
       return
     }
 
+    const url = '/api/bingo-claim'
+    const body = {
+      roomId,               // ✅ ルームID
+      userId,
+      displayName,          // ✅ ニックネーム等
+      cardId: String(index)
+    }
+
+    setPosting(true)
     try {
-      const res = await fetch('/api/bingo-claim', {
+      const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          roomId,
-          userId,
-          displayName,
-          cardId: String(index),
-        }),
+        body: JSON.stringify(body),
       })
+
+      let payload: any = null
+      try {
+        payload = await res.clone().json().catch(async () => await res.text())
+      } catch {
+        payload = null
+      }
+
+      setSubmits(prev => [
+        { at: new Date().toISOString(), url, status: res.status, ok: res.ok, payload },
+        ...prev,
+      ])
+
       if (res.ok) {
-        localStorage.setItem(lockKey, '1')
-        alert('🎉 BINGO!! 抽選画面に送信しました！')
+        if (!debugMode) localStorage.setItem(lockKey, '1')
+        alert('🎉 BINGO送信成功！抽選画面で反映を確認してください。')
       } else {
-        alert('申告に失敗しました')
+        alert('申告に失敗しました（ログパネルでレスポンスを確認）')
       }
     } catch (e) {
-      console.error('Bingo申告エラー', e)
-      alert('通信エラーが発生しました')
+      setSubmits(prev => [
+        { at: new Date().toISOString(), url, status: 'ERR', ok: false, payload: String(e) },
+        ...prev,
+      ])
+      alert('通信エラー（ログパネルを確認）')
+    } finally {
+      setPosting(false)
     }
   }
 
@@ -460,26 +486,64 @@ function BingoBoard({
           </div>
         </TiltCard>
       </div>
+
+      {/* 🛠 デバッグログ（debug=1 で表示） */}
+      {debugMode && (
+        <div className="mx-auto mt-4 max-w-screen-md rounded-xl border border-gray-200 bg-white p-4 shadow">
+          <div className="mb-2 flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-gray-700">
+              Debug: /api/bingo-claim 送信ログ（カード {index}）
+            </h3>
+            <span className={`text-xs ${posting ? 'text-amber-600' : 'text-gray-400'}`}>
+              {posting ? 'Sending...' : 'Idle'}
+            </span>
+          </div>
+
+          <div className="space-y-2 max-h-56 overflow-auto">
+            {submits.length === 0 ? (
+              <p className="text-xs text-gray-500">まだ送信ログはありません。BINGO! を押してください。</p>
+            ) : (
+              submits.map((s, i) => (
+                <details key={i} className="rounded-md border p-2">
+                  <summary className="cursor-pointer text-xs">
+                    <span className={`mr-2 inline-block h-2 w-2 rounded-full ${s.ok ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                    <code>{s.at}</code> — <code>{s.url}</code> — <b>{String(s.status)}</b>
+                  </summary>
+                  <pre className="mt-2 overflow-auto rounded bg-gray-50 p-2 text-[11px] leading-snug text-gray-800">
+                    {typeof s.payload === 'string'
+                      ? s.payload
+                      : JSON.stringify(s.payload, null, 2)}
+                  </pre>
+                </details>
+              ))
+            )}
+          </div>
+
+          <p className="mt-2 text-[11px] text-gray-500">
+            ※ debug=1 ではロック無効。複数回送信できます。実運用時はURLから debug を外してください。
+          </p>
+        </div>
+      )}
     </section>
   )
 }
 
-
 // =========================
-// カードカルーセル（maxCards を親から受け取る）
+// カードカルーセル
 // =========================
 function CardsCarousel({
-    userId,
-    displayName,
-    roomId,
-    maxCards,
-  }: {
-    userId: string
-    displayName: string
-    roomId: string
-    maxCards: number
-  }) 
- {
+  userId,
+  displayName,
+  roomId,
+  maxCards,
+  debugMode,
+}: {
+  userId: string | null
+  displayName: string
+  roomId: string
+  maxCards: number
+  debugMode: boolean
+}) {
   const [index, setIndex] = useState(0)
   const ref = useRef<HTMLDivElement>(null)
   const onScroll = () => {
@@ -490,12 +554,11 @@ function CardsCarousel({
   }
   return (
     <div className="mt-4">
-    <div
+      <div
         ref={ref}
         onScroll={onScroll}
         className="w-full overflow-x-auto overflow-y-hidden overscroll-x-contain snap-x snap-mandatory scroll-smooth"
-    >
-
+      >
         <div className="flex" style={{ width: '100%', scrollSnapType: 'x mandatory' }}>
           {Array.from({ length: maxCards }).map((_, i) => (
             <div key={i} className="w-full shrink-0 snap-center px-2">
@@ -504,6 +567,7 @@ function CardsCarousel({
                 displayName={displayName}
                 roomId={roomId}
                 index={i}
+                debugMode={debugMode}
               />
             </div>
           ))}
@@ -515,7 +579,6 @@ function CardsCarousel({
         ))}
       </div>
     </div>
-
   )
 }
 
@@ -536,9 +599,9 @@ export default function BingoCardPage() {
       .finally(() => setLoading(false))
   }, [])
 
-  // ←★ ここに入れる！！
   const search = useSearchParams()
-  const roomId = search.get('roomId') ?? 'default-room'
+  const roomId = search.get('roomId') ?? 'default' // ✅ lottery 側と統一
+  const debug = search.get('debug') === '1'        // ← デバッグモードON/OFF
 
   const uid: string = user?.auth0Sub ?? user?.sub ?? user?.id ?? user?.email ?? 'guest'
   const displayName: string = user?.nickname ?? user?.name ?? user?.email ?? 'Guest'
@@ -559,12 +622,12 @@ export default function BingoCardPage() {
         <h1 className="text-center text-3xl font-bold text-gray-800">Mobile Bingo</h1>
         <p className="mt-2 text-center text-gray-500">Welcome, {displayName}</p>
 
-        {/* ここでroomIdを渡す */}
         <CardsCarousel
           userId={uid}
           displayName={displayName}
           roomId={roomId}
           maxCards={maxCards}
+          debugMode={debug}
         />
       </main>
     </div>

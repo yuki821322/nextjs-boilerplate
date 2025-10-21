@@ -31,7 +31,8 @@ export default function LotteryScreenPage() {
 
   const fetchHistory = async () => {
     try {
-      const json = await fetchJson('/api/draw-number')
+      // ✅ room クエリを付与
+      const json = await fetchJson(`/api/draw-number?room=${encodeURIComponent(roomId)}`)
       setHistory(json.history ?? [])
     } catch (e: any) {
       console.error('fetchHistory error:', e)
@@ -39,12 +40,18 @@ export default function LotteryScreenPage() {
     }
   }
 
-  useEffect(() => { fetchHistory() }, [])
+  // ✅ roomId が変わっても再取得
+  useEffect(() => { fetchHistory() }, [roomId])
 
   const handleDraw = async () => {
     setError(null); setLoading(true)
     try {
-      const json = await fetchJson('/api/draw-number', { method: 'POST' })
+      // ✅ 抽選（POST）でも room を明示
+      const json = await fetchJson('/api/draw-number', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ room: roomId }),
+      })
       const created: DrawnItem = json.created
       setLastNumber(created.number)
       setHistory(prev => [created, ...prev])
@@ -61,7 +68,8 @@ export default function LotteryScreenPage() {
   const handleReset = async () => {
     if (!confirm('全ての抽選履歴を削除します。よろしいですか？')) return
     try {
-      await fetchJson('/api/draw-number', { method: 'DELETE' })
+      // ✅ リセット（DELETE）でも room を明示
+      await fetchJson(`/api/draw-number?room=${encodeURIComponent(roomId)}`, { method: 'DELETE' })
       setHistory([]); setLastNumber(null)
       alert('抽選履歴をリセットしました！')
     } catch (e: any) {

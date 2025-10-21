@@ -2,6 +2,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 
+
+// 一時: ENV 存在チェック（値はログに出さない）
+const hasUrl = !!process.env.POSTGRES_URL;
+const hasDirect = !!process.env.POSTGRES_URL_NON_POOLING;
+if (!hasUrl || !hasDirect) {
+  console.error('ENV missing:',
+    JSON.stringify({
+      POSTGRES_URL: hasUrl ? 'set' : 'missing',
+      POSTGRES_URL_NON_POOLING: hasDirect ? 'set' : 'missing',
+    })
+  );
+}
+
+
 // Prisma は Edge 非対応 → Node で実行
 export const runtime = 'nodejs'
 // 動的実行（キャッシュしない）
@@ -36,6 +50,7 @@ async function upsertRoomId(slug: string): Promise<string> {
  */
 export async function GET(req: NextRequest) {
   try {
+    // 一時: DB疎通テスト
     const roomSlug = req.nextUrl.searchParams.get('room') ?? 'default'
     const roomId = await findRoomId(roomSlug)
     if (!roomId) return NextResponse.json({ room: roomSlug, history: [] })
@@ -62,6 +77,14 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
   try {
+    // 一時: DB疎通テスト
+    try {
+      await prisma.$queryRawUnsafe('SELECT 1')
+    } catch (err) {
+      console.error('DB ping failed (POST):', err)
+      return NextResponse.json({ error: 'db_connect_failed' }, { status: 500 })
+    }
+
     const adminKey = process.env.DRAW_ADMIN_KEY
     if (adminKey && req.headers.get('x-admin-key') !== adminKey) {
       return NextResponse.json({ error: 'forbidden' }, { status: 403 })
@@ -79,7 +102,7 @@ export async function POST(req: NextRequest) {
       select: { number: true },
     })
 
-    // ★ ここで u に型注釈を付けて暗黙 any を解消
+    // ★ u に型注釈を付けて暗黙 any を解消
     const usedSet = new Set<number>(used.map((u: { number: number }) => u.number))
 
     let next: number
@@ -119,9 +142,12 @@ export async function POST(req: NextRequest) {
  */
 export async function DELETE(req: NextRequest) {
   try {
-    const adminKey = process.env.DRAW_ADMIN_KEY
-    if (adminKey && req.headers.get('x-admin-key') !== adminKey) {
-      return NextResponse.json({ error: 'forbidden' }, { status: 403 })
+    // 一時: DB疎通テスト
+    try {
+      await prisma.$queryRawUnsafe('SELECT 1')
+    } catch (err) {
+      console.error('DB ping failed (DELETE):', err)
+      return NextResponse.json({ error: 'db_connect_failed' }, { status: 500 })
     }
 
     const url = new URL(req.url)
