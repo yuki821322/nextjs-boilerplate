@@ -1,5 +1,5 @@
 // app/api/auth/callback/route.ts
-import { PrismaClient } from '@/app/generated/prisma'
+import { PrismaClient } from '@prisma/client'
 import { NextRequest, NextResponse } from 'next/server'
 import { signSession, cookieName, cookieOptions } from '@/lib/session'
 
