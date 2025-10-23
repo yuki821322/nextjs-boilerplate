@@ -1,9 +1,11 @@
 'use client'
 
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import Navbar from '../components/app-nav'
 import LandingPage from '../components/landing-page'
 import { useSearchParams } from 'next/navigation'
+
+export const dynamic = 'force-dynamic' // ← 事前レンダー回避（prerender error 対策）
 
 // =========================
 // Helpers
@@ -124,7 +126,7 @@ function useOfficialDraws(roomId: string) {
     let mounted = true
     const fetchOnce = async () => {
       try {
-        // ✅ room クエリを付与
+        // ✅ room クエリを付与（API 側も room を読む実装にしておく）
         const res = await fetch(`/api/draw-number?room=${encodeURIComponent(roomId)}`, { cache: 'no-store' })
         if (!res.ok) return
         const json = await res.json()
@@ -229,7 +231,7 @@ function CodeRedeemer({
         body: JSON.stringify({ code }),
       })
       const data = res.ok ? await res.json() : {}
-      const added = Number.isFinite(Number(data?.added)) ? Number(data.added) : expectedAdd
+      const added = Number.isFinite(Number((data as any)?.added)) ? Number((data as any).added) : expectedAdd
       const cur = Number(localStorage.getItem(`bingo-maxcards-v2-${userKey}`) || 1)
       const newMax = Math.min(3, cur + added)
       localStorage.setItem(`bingo-maxcards-v2-${userKey}`, String(newMax))
@@ -304,7 +306,7 @@ function BingoBoard({
   debugMode: boolean
 }) {
   const { card, setCard } = usePersistentCard(userId, index)
-  const officialSet = useOfficialDraws(roomId) // ✅ 部屋別の「出た番号」セット
+  const officialSet = useOfficialDraws(roomId)
 
   // 送信ログ（デバッグ用）
   const [submits, setSubmits] = useState<Array<{
@@ -341,7 +343,6 @@ function BingoBoard({
 
   const isBingo = bingoCount > 0
 
-  // --- BINGOボタン押下処理（デバッグはロック無効 & ログを貯める） ---
   const onBingoClick = async () => {
     const lockKey = `bingo-claimed-${roomId}-${userId ?? 'guest'}-${index}`
 
@@ -352,9 +353,9 @@ function BingoBoard({
 
     const url = '/api/bingo-claim'
     const body = {
-      roomId,               // ✅ ルームID
+      roomId,
       userId,
-      displayName,          // ✅ ニックネーム等
+      displayName,
       cardId: String(index)
     }
 
@@ -583,9 +584,9 @@ function CardsCarousel({
 }
 
 // =========================
-// ページ本体
+// 内側（Suspense 対象）
 // =========================
-export default function BingoCardPage() {
+function BingoCardPageInner() {
   const [user, setUser] = useState<any>(null)
   const [loading, setLoading] = useState(true)
 
@@ -599,9 +600,9 @@ export default function BingoCardPage() {
       .finally(() => setLoading(false))
   }, [])
 
-  const search = useSearchParams()
-  const roomId = search.get('roomId') ?? 'default' // ✅ lottery 側と統一
-  const debug = search.get('debug') === '1'        // ← デバッグモードON/OFF
+  const search = useSearchParams() // ← Suspense 内なのでOK
+  const roomId = search.get('roomId') ?? 'default'
+  const debug = search.get('debug') === '1'
 
   const uid: string = user?.auth0Sub ?? user?.sub ?? user?.id ?? user?.email ?? 'guest'
   const displayName: string = user?.nickname ?? user?.name ?? user?.email ?? 'Guest'
@@ -629,7 +630,21 @@ export default function BingoCardPage() {
           maxCards={maxCards}
           debugMode={debug}
         />
+
+        {/* 任意：コード入力欄（必要な場所に出す） */}
+        {/* <CodeRedeemer userKey={uid} onApplied={() => { /* 反映は useMaxCards が拾う */ /* }} /> */}
       </main>
     </div>
+  )
+}
+
+// =========================
+// ページ本体（Suspense で内側を包む）
+// =========================
+export default function BingoCardPage() {
+  return (
+    <Suspense fallback={<div className="flex items-center justify-center min-h-screen">Loading…</div>}>
+      <BingoCardPageInner />
+    </Suspense>
   )
 }
