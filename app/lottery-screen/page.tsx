@@ -3,20 +3,20 @@
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 
-export const dynamic = 'force-dynamic' // ← prerender 中の評価を回避（必須）
+export const dynamic = 'force-dynamic'
 
 // ========= 型 =========
 type DrawnItem = { id: string; number: number; createdAt: string }
 type Claim = { id: string; displayName: string | null; createdAt: string; rank: number }
 
-// ========= 内側（Suspense 内で useSearchParams を使う） =========
+// ========= 内側（Suspense 内で useSearchParams を使う）=========
 function LotteryScreenInner() {
   const [history, setHistory] = useState<DrawnItem[]>([])
   const [lastNumber, setLastNumber] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // ← URL から roomId を取得（無ければ 'default'）
+  // URL から roomId（無ければ 'default'）
   const search = useSearchParams()
   const roomId = search.get('roomId') ?? 'default'
 
@@ -33,7 +33,6 @@ function LotteryScreenInner() {
 
   const fetchHistory = async () => {
     try {
-      // ✅ room クエリを付与
       const json = await fetchJson(`/api/draw-number?room=${encodeURIComponent(roomId)}`)
       setHistory(json.history ?? [])
     } catch (e: any) {
@@ -42,13 +41,11 @@ function LotteryScreenInner() {
     }
   }
 
-  // ✅ roomId が変わっても再取得
   useEffect(() => { fetchHistory() }, [roomId])
 
   const handleDraw = async () => {
     setError(null); setLoading(true)
     try {
-      // ✅ 抽選（POST）でも room を明示
       const json = await fetchJson('/api/draw-number', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -70,7 +67,6 @@ function LotteryScreenInner() {
   const handleReset = async () => {
     if (!confirm('全ての抽選履歴を削除します。よろしいですか？')) return
     try {
-      // ✅ リセット（DELETE）でも room を明示
       await fetchJson(`/api/draw-number?room=${encodeURIComponent(roomId)}`, { method: 'DELETE' })
       setHistory([]); setLastNumber(null)
       alert('抽選履歴をリセットしました！')
@@ -128,7 +124,7 @@ function LotteryScreenInner() {
           {history.length > 0 ? history.map(h => (
             <div
               key={h.id}
-              className="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center rounded-md bg-indigo-100 text-indigo-700 font-bold shadow-sm"
+              className="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify中心 rounded-md bg-indigo-100 text-indigo-700 font-bold shadow-sm"
               title={new Date(h.createdAt).toLocaleString()}
             >
               {h.number}
@@ -192,7 +188,7 @@ function BingoRanking({ roomId }: { roomId: string }) {
   )
 }
 
-// ========= ページ本体（外側で Suspense で包む） =========
+// ========= ページ本体（外側で Suspense を返す）=========
 export default function LotteryScreenPage() {
   return (
     <Suspense fallback={<div className="flex min-h-screen items-center justify-center">Loading…</div>}>

@@ -1,8 +1,8 @@
 'use client'
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import Navbar from '../components/app-nav'
-import LandingPage from '../components/landing-page'
+import Navbar from './components/app-nav'
+import LandingPage from './components/landing-page'
 import { useSearchParams } from 'next/navigation'
 
 export const dynamic = 'force-dynamic' // ← 事前レンダー回避（prerender error 対策）
