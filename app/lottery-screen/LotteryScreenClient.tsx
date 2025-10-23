@@ -111,7 +111,6 @@ export default function LotteryScreenClient({ roomId }: { roomId: string }) {
       )}
 
       <HistoryList history={history} />
-
       <BingoRanking roomId={roomId} />
     </section>
   )
@@ -169,7 +168,7 @@ function BingoRanking({ roomId }: { roomId: string }) {
               key={c.id}
               className="flex items-center justify-between rounded-lg bg-white shadow-sm px-4 py-2 border border-gray-200"
             >
-              <div className="flex items-center gap-3">
+              <div className="flex items中心 gap-3">
                 <span className="text-yellow-500 font-bold w-8 text-right">{c.rank}.</span>
                 <span className="font-semibold text-gray-800">{c.displayName ?? 'Anonymous'}</span>
               </div>
