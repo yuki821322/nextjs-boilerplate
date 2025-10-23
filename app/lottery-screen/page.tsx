@@ -1,14 +1,11 @@
 // app/lottery-screen/page.tsx
+"use client"
+
+import { useSearchParams } from 'next/navigation'
 import LotteryScreenClient from './LotteryScreenClient'
 
-export const dynamic = 'force-dynamic'   // prerender 中の評価を回避
-export const revalidate = 0              // 任意：完全動的
-
-export default function Page({
-  searchParams,
-}: {
-  searchParams?: { roomId?: string }
-}) {
-  const roomId = searchParams?.roomId ?? 'default'   // ← Serverで取得
-  return <LotteryScreenClient roomId={roomId} />     // ← propsでClientへ
+export default function Page() {
+  const search = useSearchParams()
+  const roomId = search.get('roomId') ?? 'default'
+  return <LotteryScreenClient roomId={roomId} />
 }
