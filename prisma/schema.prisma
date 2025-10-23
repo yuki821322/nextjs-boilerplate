@@ -6,7 +6,7 @@ generator client {
 
 datasource db {
   provider  = "postgresql"
-  url       = env("POSTGRES_URL")
+  url       = env("POSTGRES_URL") + "?sslmode=require&supa=base-pooler.x&pgbouncer=true"
   directUrl = env("POSTGRES_URL_NON_POOLING")
   schemas   = ["public"]
 }
