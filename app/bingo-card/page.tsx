@@ -126,7 +126,6 @@ function useOfficialDraws(roomId: string) {
     let mounted = true
     const fetchOnce = async () => {
       try {
-        // ✅ room クエリを付与（API 側も room を読む実装にしておく）
         const res = await fetch(`/api/draw-number?room=${encodeURIComponent(roomId)}`, { cache: 'no-store' })
         if (!res.ok) return
         const json = await res.json()
@@ -606,7 +605,8 @@ function BingoCardPageInner() {
 
   const uid: string = user?.auth0Sub ?? user?.sub ?? user?.id ?? user?.email ?? 'guest'
   const displayName: string = user?.nickname ?? user?.name ?? user?.email ?? 'Guest'
-  const { maxCards } = useMaxCards(uid, 1)
+  // ▼ 変更点①： setMaxCards を取得
+  const { maxCards, setMaxCards } = useMaxCards(uid, 1)
 
   if (loading) {
     return <div className="flex items-center justify-center min-h-screen">Loading...</div>
@@ -631,8 +631,11 @@ function BingoCardPageInner() {
           debugMode={debug}
         />
 
-        {/* 任意：コード入力欄（必要な場所に出す） */}
-        {/* <CodeRedeemer userKey={uid} onApplied={() => { /* 反映は useMaxCards が拾う */ /* }} /> */}
+        {/* ▼ 変更点②：コード入力欄を復活（適用時にUIへ即反映） */}
+        <CodeRedeemer
+          userKey={uid}
+          onApplied={(newMax) => setMaxCards(newMax)}
+        />
       </main>
     </div>
   )
