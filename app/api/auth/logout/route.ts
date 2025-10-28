@@ -20,3 +20,5 @@ export async function GET(request: NextRequest) {
     return Response.redirect(`${process.env.AUTH0_BASE_URL}/`);
   }
 }
+
+

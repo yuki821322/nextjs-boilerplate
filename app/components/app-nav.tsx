@@ -11,23 +11,22 @@ const links = [
 ]
 
 export default function AppNav() {
-  // ← next/navigation は使わない。window.location で十分。
-  const [pathname, setPathname] = useState<string>(
-    typeof window !== 'undefined' ? window.location.pathname : '/'
-  )
+  // SSR→CSR差分対策：初期は中立表示、マウント後にだけアクティブ判定
+  const [mounted, setMounted] = useState(false)
+  const [pathname, setPathname] = useState<string>('/')
 
   const [user, setUser] = useState<any>(null)
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    // ルート変更検知（ブラウザの履歴操作）
+    setMounted(true)
     const onPop = () => setPathname(window.location.pathname)
+    setPathname(window.location.pathname)
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
   useEffect(() => {
-    // 認証チェック
     const checkAuth = async () => {
       try {
         const res = await fetch('/api/auth/profile', { cache: 'no-store' })
@@ -40,24 +39,25 @@ export default function AppNav() {
 
   const go = (href: string) => (e?: React.MouseEvent) => {
     e?.preventDefault()
-    window.location.assign(href) // ← フックを使わず遷移
+    window.location.assign(href) // フル遷移方針を維持
   }
+
+  const base = 'px-3 py-2 rounded-md text-sm font-medium transition'
+  const activeCls = 'bg-indigo-600 text-white'
+  const inactiveCls = 'text-gray-700 hover:bg-gray-100'
 
   return (
     <nav className="fixed top-0 left-0 w-full bg-white/90 backdrop-blur border-b border-gray-200 z-[999999]">
       <div className="mx-auto max-w-screen-md px-4 py-2 flex justify-between items-center">
         <div className="flex gap-2">
           {links.map(({ href, label }) => {
-            const active = pathname === href
+            const active = mounted && pathname === href
             return (
               <Link
                 key={href}
                 href={href}
                 onClick={go(href)}
-                className={[
-                  'px-3 py-2 rounded-md text-sm font-medium transition',
-                  active ? 'bg-indigo-600 text-white' : 'text-gray-700 hover:bg-gray-100',
-                ].join(' ')}
+                className={`${base} ${active ? activeCls : inactiveCls}`}
               >
                 {label}
               </Link>

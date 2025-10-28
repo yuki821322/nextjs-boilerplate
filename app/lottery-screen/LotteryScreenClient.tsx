@@ -6,11 +6,14 @@ import { useEffect, useMemo, useState } from 'react'
 type DrawnItem = { id: string; number: number; createdAt: string }
 type Claim = { id: string; displayName: string | null; createdAt: string; rank: number }
 
+const TOTAL = 75
+
 export default function LotteryScreenClient({ roomId }: { roomId: string }) {
   const [history, setHistory] = useState<DrawnItem[]>([])
   const [lastNumber, setLastNumber] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [isFullscreen, setIsFullscreen] = useState(false)
 
   const fetchJson = async (input: RequestInfo, init?: RequestInit) => {
     const res = await fetch(input, { cache: 'no-store', ...init })
@@ -21,12 +24,15 @@ export default function LotteryScreenClient({ roomId }: { roomId: string }) {
   }
 
   const usedSet = useMemo(() => new Set(history.map(h => h.number)), [history])
-  const remainingCount = 75 - usedSet.size
+  const remainingCount = TOTAL - usedSet.size
+  const drawnCount = usedSet.size
 
   const fetchHistory = async () => {
     try {
       const json = await fetchJson(`/api/draw-number?room=${encodeURIComponent(roomId)}`)
-      setHistory(json.history ?? [])
+      const list: DrawnItem[] = json.history ?? []
+      setHistory(list)
+      setLastNumber(list[0]?.number ?? null)
     } catch (e: any) {
       console.error('fetchHistory error:', e)
       setError(`履歴の取得に失敗しました (${e.message})`)
@@ -35,7 +41,40 @@ export default function LotteryScreenClient({ roomId }: { roomId: string }) {
 
   useEffect(() => { fetchHistory() }, [roomId])
 
+  // D=抽選 / Shift+D=再取得 / R=リセット / F=フルスクリーン
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      const k = ev.key.toLowerCase()
+      if (k === 'd' && !ev.shiftKey) { ev.preventDefault(); handleDraw() }
+      else if (k === 'd' && ev.shiftKey) { ev.preventDefault(); fetchHistory() }
+      else if (k === 'r') { ev.preventDefault(); handleReset() }
+      else if (k === 'f') { ev.preventDefault(); toggleFullscreen() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [roomId, loading, remainingCount])
+
+  // フルスクリーン状態同期
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [])
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        const el: any = document.documentElement
+        await (el.requestFullscreen?.() || el.webkitRequestFullscreen?.())
+      } else {
+        await (document.exitFullscreen?.() || (document as any).webkitExitFullscreen?.())
+      }
+    } catch (e) {
+      console.error('fullscreen error', e)
+    }
+  }
+
   const handleDraw = async () => {
+    if (loading || remainingCount === 0) return
     setError(null); setLoading(true)
     try {
       const json = await fetchJson('/api/draw-number', {
@@ -69,72 +108,135 @@ export default function LotteryScreenClient({ roomId }: { roomId: string }) {
   }
 
   return (
-    <section className="space-y-6 px-4 py-6 min-h-screen bg-gray-50">
-      <header className="text-center">
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-indigo-700">🎲 抽選画面</h1>
-        <p className="text-gray-600 mt-1 text-sm sm:text-base">
-          残り <span className="font-semibold">{remainingCount}</span> / 75
-        </p>
+    <section className="min-h-screen bg-white text-gray-900 selection:bg-indigo-100 selection:text-gray-900">
+      {/* ヘッダー */}
+      <header className="sticky top-0 z-10 border-b bg-white/95 backdrop-blur px-4 py-3">
+        <div className="mx-auto max-w-6xl flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">抽選管理</h1>
+            <p className="text-sm sm:text-base text-gray-600">
+              ルーム: <span className="font-mono tabular-nums text-gray-800">{roomId}</span>
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              onClick={handleDraw}
+              disabled={loading || remainingCount === 0}
+              className="rounded-xl bg-indigo-600 text-white px-4 sm:px-5 py-2.5 sm:py-3 text-base font-bold hover:bg-indigo-700 disabled:opacity-50 transition shadow-sm"
+              aria-label="番号を出す (D)"
+              title="番号を出す（D）"
+            >
+              {loading ? '抽選中…' : '番号を出す'}
+            </button>
+            <button
+              onClick={fetchHistory}
+              className="rounded-xl border border-gray-300 text-gray-800 px-4 py-2.5 text-sm sm:text-base font-medium hover:bg-gray-50 transition"
+              aria-label="履歴を再取得 (Shift+D)"
+              title="履歴を再取得（Shift+D）"
+            >
+              再取得
+            </button>
+            <button
+              onClick={handleReset}
+              className="rounded-xl border border-red-300 text-red-600 px-4 py-2.5 text-sm sm:text-base font-semibold hover:bg-red-50 transition"
+              aria-label="リセット (R)"
+              title="リセット（R）"
+            >
+              リセット
+            </button>
+            <button
+              onClick={toggleFullscreen}
+              className="rounded-xl border border-gray-300 text-gray-800 px-3 py-2 text-sm sm:text-base hover:bg-gray-50 transition"
+              aria-label="フルスクリーン切替 (F)"
+              title="フルスクリーン切替（F）"
+            >
+              {isFullscreen ? '⛶ 解除' : '⛶ 全画面'}
+            </button>
+          </div>
+        </div>
       </header>
 
-      <div className="flex flex-wrap justify-center gap-3">
-        <button
-          onClick={handleDraw}
-          disabled={loading || remainingCount === 0}
-          className="rounded-lg bg-indigo-600 text-white px-5 py-3 text-lg font-semibold hover:bg-indigo-700 disabled:opacity-50 transition"
-        >
-          {loading ? '抽選中…' : '番号を出す'}
-        </button>
-        <button
-          onClick={fetchHistory}
-          className="rounded-lg border border-gray-300 text-gray-700 px-4 py-3 text-sm hover:bg-gray-100"
-        >
-          履歴を再取得
-        </button>
-        <button
-          onClick={handleReset}
-          className="rounded-lg border border-red-300 text-red-600 px-4 py-3 text-sm hover:bg-red-50"
-        >
-          🔁 リセット
-        </button>
-      </div>
-
-      {error && <p className="text-center text-red-600 font-semibold">{error}</p>}
-
-      {lastNumber !== null && (
-        <div className="flex flex-col items-center mt-6">
-          <div className="w-40 h-40 sm:w-52 sm:h-52 rounded-2xl bg-white shadow-lg flex items-center justify-center text-6xl sm:text-7xl font-extrabold text-indigo-700 border-4 border-indigo-200">
-            {lastNumber}
+      <div className="mx-auto max-w-6xl px-4 py-5 sm:py-6">
+        {error && (
+          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-700 text-base">
+            {error}
           </div>
-          <p className="mt-2 text-gray-500 text-sm">最新の番号</p>
-        </div>
-      )}
+        )}
 
-      <HistoryList history={history} />
-      <BingoRanking roomId={roomId} />
+        {/* ステータス */}
+        <section className="grid grid-cols-3 gap-3 sm:gap-4">
+          <StatCard label="残り" value={`${remainingCount}`} sub={`/ ${TOTAL}`} />
+          <StatCard label="累計" value={`${drawnCount}`} />
+          <StatCard label="ルーム" value={roomId} mono />
+        </section>
+
+        {/* 最新番号（やや小さめ） */}
+        <section className="mt-6 sm:mt-8">
+          <div className="mx-auto flex items-center justify-center">
+            <div className="w-40 h-40 sm:w-48 sm:h-48 rounded-2xl bg-gray-900 text-white shadow-xl flex items-center justify-center border border-gray-800">
+              <span
+                className="text-5xl sm:text-7xl font-extrabold font-mono tabular-nums leading-none"
+                aria-live="polite"
+              >
+                {lastNumber ?? '—'}
+              </span>
+            </div>
+          </div>
+          <p className="mt-2 text-center text-base text-gray-600">最新の番号</p>
+        </section>
+
+        <HistoryList history={history} />
+        <BingoRanking roomId={roomId} />
+      </div>
     </section>
+  )
+}
+
+function StatCard({ label, value, sub, mono }: { label: string; value: string; sub?: string; mono?: boolean }) {
+  return (
+    <div className="rounded-2xl border border-gray-200 bg-white px-4 py-3">
+      <p className="text-sm text-gray-600">{label}</p>
+      <div className="mt-1 flex items-end gap-1">
+        <span className={`text-3xl sm:text-4xl font-extrabold ${mono ? 'font-mono tabular-nums' : 'tabular-nums'}`}>
+          {value}
+        </span>
+        {sub ? <span className="text-base text-gray-400">{sub}</span> : null}
+      </div>
+    </div>
   )
 }
 
 function HistoryList({ history }: { history: DrawnItem[] }) {
+  const list = history.slice(0, 80)
+
   return (
     <section className="mt-8">
-      <h2 className="text-lg font-semibold mb-2">出た番号一覧（新しい順）</h2>
-      <div className="flex flex-wrap gap-2">
-        {history.length > 0 ? history.map(h => (
-          <div
-            key={h.id}
-            className="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center rounded-md bg-indigo-100 text-indigo-700 font-bold shadow-sm"
-            title={new Date(h.createdAt).toLocaleString()}
-          >
-            {h.number}
-          </div>
-        )) : <p className="text-gray-500">まだ番号は出ていません</p>}
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="text-lg sm:text-xl font-extrabold text-gray-900 tracking-tight">履歴（新しい順）</h2>
+        <span className="text-sm text-gray-600">表示: {list.length}件</span>
       </div>
+
+      {list.length === 0 ? (
+        <p className="text-gray-600 text-base">まだ番号は出ていません</p>
+      ) : (
+        <div className="grid grid-cols-10 sm:grid-cols-12 md:grid-cols-15 gap-2">
+          {list.map(h => (
+            <div
+              key={h.id}
+              className="h-11 sm:h-12 rounded-lg border border-gray-200 bg-gray-50 text-gray-900 font-extrabold flex items-center justify-center shadow-sm font-mono tabular-nums text-base sm:text-lg"
+              title={new Date(h.createdAt).toLocaleString('ja-JP')}
+            >
+              {h.number}
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   )
 }
 
+/* ====== ここから：右から流れるアニメ付きランキング ====== */
 function BingoRanking({ roomId }: { roomId: string }) {
   const [claims, setClaims] = useState<Claim[]>([])
 
@@ -157,28 +259,53 @@ function BingoRanking({ roomId }: { roomId: string }) {
   }, [roomId])
 
   return (
-    <section className="mt-10">
-      <h2 className="text-lg font-bold text-center text-indigo-700 mb-3">🏆 BINGO 順位（{roomId}）</h2>
+    <section className="mt-10" aria-live="polite">
+      <h2 className="text-lg sm:text-xl font-extrabold text-gray-900 mb-2 tracking-tight">🏆 BINGO 順位</h2>
+
       {claims.length === 0 ? (
-        <p className="text-center text-gray-500">まだBINGO申告はありません</p>
+        <p className="text-gray-600 text-base">まだBINGO申告はありません</p>
       ) : (
-        <ol className="mx-auto max-w-md space-y-2">
-          {claims.map(c => (
-            <li
-              key={c.id}
-              className="flex items-center justify-between rounded-lg bg-white shadow-sm px-4 py-2 border border-gray-200"
-            >
-              <div className="flex items中心 gap-3">
-                <span className="text-yellow-500 font-bold w-8 text-right">{c.rank}.</span>
-                <span className="font-semibold text-gray-800">{c.displayName ?? 'Anonymous'}</span>
-              </div>
-              <span className="text-xs text-gray-400">
-                {new Date(c.createdAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-              </span>
-            </li>
+        <ol className="mx-auto max-w-2xl divide-y divide-gray-200 rounded-2xl border border-gray-200 bg-white">
+          {claims.map((c, i) => (
+            <RankRow key={c.id} claim={c} delayMs={Math.min(i * 60, 600)} />
           ))}
         </ol>
       )}
     </section>
   )
 }
+
+/** 1行：初回マウント時だけ右→左にスライドイン＋フェード */
+function RankRow({ claim, delayMs = 0 }: { claim: Claim; delayMs?: number }) {
+  const [enter, setEnter] = useState(true)
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setEnter(false))
+    return () => cancelAnimationFrame(id)
+  }, [])
+
+  return (
+    <li
+      className={[
+        "flex items-center justify-between px-4 py-2.5",
+        "will-change-transform will-change-opacity",
+        "transition-all duration-500 ease-out motion-safe:transform",
+        enter ? "translate-x-8 opacity-0" : "translate-x-0 opacity-100",
+      ].join(' ')}
+      style={{ transitionDelay: `${delayMs}ms` }}
+    >
+      <div className="flex items-center gap-3">
+        <span className="w-8 text-right font-extrabold text-yellow-600 tabular-nums text-base sm:text-lg">
+          {claim.rank}.
+        </span>
+        <span className="font-bold text-gray-900 text-base sm:text-lg">
+          {claim.displayName ?? 'Anonymous'}
+        </span>
+      </div>
+      <span className="text-sm text-gray-500 tabular-nums">
+        {new Date(claim.createdAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+      </span>
+    </li>
+  )
+}
+/* ====== ここまで：ランキング ====== */
