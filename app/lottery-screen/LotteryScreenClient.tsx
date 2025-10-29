@@ -95,12 +95,22 @@ export default function LotteryScreenClient({ roomId }: { roomId: string }) {
     } finally { setLoading(false) }
   }
 
+  // ★ 部屋全体リセット（/api/room-reset を叩く → 参加者側は自動初期化）
   const handleReset = async () => {
-    if (!confirm('全ての抽選履歴を削除します。よろしいですか？')) return
+    if (!confirm('部屋全体を初期状態に戻します（出目・順位・参加者のカード構成）。よろしいですか？')) return
     try {
-      await fetchJson(`/api/draw-number?room=${encodeURIComponent(roomId)}`, { method: 'DELETE' })
-      setHistory([]); setLastNumber(null)
-      alert('抽選履歴をリセットしました！')
+      await fetchJson('/api/room-reset', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(process.env.NEXT_PUBLIC_DRAW_ADMIN_KEY
+            ? { 'x-admin-key': process.env.NEXT_PUBLIC_DRAW_ADMIN_KEY }
+            : {}),
+        },
+        body: JSON.stringify({ room: roomId }),
+      })
+      await fetchHistory()
+      alert('部屋をリセットしました！参加者側は自動的に初期化されます。')
     } catch (e: any) {
       console.error('handleReset error:', e)
       setError(e.message === 'forbidden' ? '権限がありません（管理キーを確認）' : 'リセットに失敗しました')
@@ -171,7 +181,7 @@ export default function LotteryScreenClient({ roomId }: { roomId: string }) {
           <StatCard label="ルーム" value={roomId} mono />
         </section>
 
-        {/* 最新番号（やや小さめ） */}
+        {/* 最新番号 */}
         <section className="mt-6 sm:mt-8">
           <div className="mx-auto flex items-center justify-center">
             <div className="w-40 h-40 sm:w-48 sm:h-48 rounded-2xl bg-gray-900 text-white shadow-xl flex items-center justify-center border border-gray-800">
@@ -209,7 +219,6 @@ function StatCard({ label, value, sub, mono }: { label: string; value: string; s
 
 function HistoryList({ history }: { history: DrawnItem[] }) {
   const list = history.slice(0, 80)
-
   return (
     <section className="mt-8">
       <div className="mb-2 flex items-center justify-between">
@@ -236,7 +245,7 @@ function HistoryList({ history }: { history: DrawnItem[] }) {
   )
 }
 
-/* ====== ここから：右から流れるアニメ付きランキング ====== */
+/* ====== ランキング ====== */
 function BingoRanking({ roomId }: { roomId: string }) {
   const [claims, setClaims] = useState<Claim[]>([])
 
@@ -261,7 +270,6 @@ function BingoRanking({ roomId }: { roomId: string }) {
   return (
     <section className="mt-10" aria-live="polite">
       <h2 className="text-lg sm:text-xl font-extrabold text-gray-900 mb-2 tracking-tight">🏆 BINGO 順位</h2>
-
       {claims.length === 0 ? (
         <p className="text-gray-600 text-base">まだBINGO申告はありません</p>
       ) : (
@@ -275,15 +283,12 @@ function BingoRanking({ roomId }: { roomId: string }) {
   )
 }
 
-/** 1行：初回マウント時だけ右→左にスライドイン＋フェード */
 function RankRow({ claim, delayMs = 0 }: { claim: Claim; delayMs?: number }) {
   const [enter, setEnter] = useState(true)
-
   useEffect(() => {
     const id = requestAnimationFrame(() => setEnter(false))
     return () => cancelAnimationFrame(id)
   }, [])
-
   return (
     <li
       className={[
@@ -308,4 +313,3 @@ function RankRow({ claim, delayMs = 0 }: { claim: Claim; delayMs?: number }) {
     </li>
   )
 }
-/* ====== ここまで：ランキング ====== */

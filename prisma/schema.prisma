@@ -72,12 +72,16 @@ model Room {
   title        String?
   createdAt    DateTime       @default(now())
 
+  resetVersion Int            @default(0)
+  resetAt      DateTime?
+
   drawnNumbers DrawnNumber[]
   claims       BingoClaim[]
 
   @@map("rooms")
   @@schema("public")
 }
+
 
 // 抽選済みの数字
 model DrawnNumber {

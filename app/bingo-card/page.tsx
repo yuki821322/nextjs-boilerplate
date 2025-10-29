@@ -1,11 +1,10 @@
+// app/bingo-card/page.tsx
 'use client'
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import Navbar from '../components/app-nav'
 import LandingPage from '../components/landing-page'
 import { useSearchParams } from 'next/navigation'
-
-export const dynamic = 'force-dynamic' // ← 事前レンダー回避（prerender error 対策）
 
 // =========================
 // Helpers
@@ -45,7 +44,7 @@ function generateNewCard(): CardCell[][] {
 }
 
 // =========================
-/** 最大カード数（localStorage） */
+// 最大カード数（localStorage）
 // =========================
 function useMaxCards(userKey: string, primingDefault = 1) {
   const storageKey = `bingo-maxcards-v2-${userKey}`
@@ -170,7 +169,7 @@ function useTilt(max = 12) {
 }
 
 function TiltCard({ children }: { children: React.ReactNode }) {
-  const { ref, style, onMove, onLeave } = useTilt(12)
+  const { ref, style, onMove, onLeave } = useTilt(8) // 少し落ち着かせる
   return (
     <div style={{ perspective: '1200px' }}>
       <div
@@ -186,7 +185,7 @@ function TiltCard({ children }: { children: React.ReactNode }) {
           className="pointer-events-none absolute inset-0 rounded-2xl"
           style={{
             background:
-              `radial-gradient(900px 300px at var(--shine-x,50%) var(--shine-y,50%), rgba(255,255,255,0.45), rgba(255,255,255,0.06) 42%, transparent 68%)`,
+              `radial-gradient(900px 300px at var(--shine-x,50%) var(--shine-y,50%), rgba(255,255,255,0.35), rgba(255,255,255,0.06) 42%, transparent 68%)`,
             mixBlendMode: 'screen',
           }}
         />
@@ -195,7 +194,7 @@ function TiltCard({ children }: { children: React.ReactNode }) {
           style={{
             background:
               'conic-gradient(at 50% 50%, #a5b4fc, transparent 25%, #f0abfc 50%, transparent 75%, #a5b4fc)',
-            opacity: 0.18,
+            opacity: 0.14,
           }}
         />
         <div>{children}</div>
@@ -344,19 +343,13 @@ function BingoBoard({
 
   const onBingoClick = async () => {
     const lockKey = `bingo-claimed-${roomId}-${userId ?? 'guest'}-${index}`
-
     if (!debugMode && localStorage.getItem(lockKey)) {
       alert('すでにBINGOを申告済みです！')
       return
     }
 
     const url = '/api/bingo-claim'
-    const body = {
-      roomId,
-      userId,
-      displayName,
-      cardId: String(index)
-    }
+    const body = { roomId, userId, displayName, cardId: String(index) }
 
     setPosting(true)
     try {
@@ -369,9 +362,7 @@ function BingoBoard({
       let payload: any = null
       try {
         payload = await res.clone().json().catch(async () => await res.text())
-      } catch {
-        payload = null
-      }
+      } catch { payload = null }
 
       setSubmits(prev => [
         { at: new Date().toISOString(), url, status: res.status, ok: res.ok, payload },
@@ -390,9 +381,7 @@ function BingoBoard({
         ...prev,
       ])
       alert('通信エラー（ログパネルを確認）')
-    } finally {
-      setPosting(false)
-    }
+    } finally { setPosting(false) }
   }
 
   return (
@@ -582,6 +571,48 @@ function CardsCarousel({
   )
 }
 
+/* ========= 部屋リセット検知ユーティリティ ========= */
+function clearLocalForUser(userKey: string, roomId: string) {
+  try {
+    for (let i = 0; i < 10; i++) { // 想定上限まで掃除
+      localStorage.removeItem(`bingo-card-${userKey}-${i}`)
+      localStorage.removeItem(`bingo-marks-${userKey}-${i}`)
+    }
+    // 申告ロック解除
+    Object.keys(localStorage)
+      .filter(k => k.startsWith(`bingo-claimed-${roomId}-${userKey}-`))
+      .forEach(k => localStorage.removeItem(k))
+    // 最大枚数を1に
+    localStorage.setItem(`bingo-maxcards-v2-${userKey}`, '1')
+  } catch {}
+}
+
+function useRoomResetWatcher(roomId: string, userKey: string | null, onDetected: () => void) {
+  useEffect(() => {
+    if (!userKey) return
+    const verKey = `bingo-reset-ver-${roomId}-${userKey}`
+    let timer: any
+
+    const tick = async () => {
+      try {
+        const res = await fetch(`/api/room-info?room=${encodeURIComponent(roomId)}`, { cache: 'no-store' })
+        if (!res.ok) return
+        const data = await res.json()
+        const serverVer = Number(data.resetVersion ?? 0)
+        const localVer = Number(localStorage.getItem(verKey) ?? 0)
+        if (serverVer > localVer) {
+          onDetected()
+          localStorage.setItem(verKey, String(serverVer))
+        }
+      } catch {}
+    }
+
+    tick()
+    timer = setInterval(tick, 3000)
+    return () => clearInterval(timer)
+  }, [roomId, userKey, onDetected])
+}
+
 // =========================
 // 内側（Suspense 対象）
 // =========================
@@ -599,22 +630,27 @@ function BingoCardPageInner() {
       .finally(() => setLoading(false))
   }, [])
 
-  const search = useSearchParams() // ← Suspense 内なのでOK
+  const search = useSearchParams() // Suspense 内なのでOK
   const roomId = search.get('roomId') ?? 'default'
   const debug = search.get('debug') === '1'
 
   const uid: string = user?.auth0Sub ?? user?.sub ?? user?.id ?? user?.email ?? 'guest'
   const displayName: string = user?.nickname ?? user?.name ?? user?.email ?? 'Guest'
-  // ▼ 変更点①： setMaxCards を取得
+
   const { maxCards, setMaxCards } = useMaxCards(uid, 1)
 
-  if (loading) {
-    return <div className="flex items-center justify-center min-h-screen">Loading...</div>
+  // ★ リセット検知 → ローカル初期化＆リマウント
+  const [resetNonce, setResetNonce] = useState(0)
+  const handleRoomResetDetected = () => {
+    clearLocalForUser(uid, roomId)
+    setMaxCards(1)
+    setResetNonce(n => n + 1) // カルーセルをリマウント
+    alert('部屋リセットを検知。カードを初期化しました！')
   }
+  useRoomResetWatcher(roomId, uid, handleRoomResetDetected)
 
-  if (!user) {
-    return <LandingPage />
-  }
+  if (loading) return <div className="flex items-center justify-center min-h-screen">Loading...</div>
+  if (!user) return <LandingPage />
 
   return (
     <div className="min-h-dvh bg-gray-50 overflow-x-hidden">
@@ -624,6 +660,7 @@ function BingoCardPageInner() {
         <p className="mt-2 text-center text-gray-500">Welcome, {displayName}</p>
 
         <CardsCarousel
+          key={`cards-${resetNonce}`}  // ← 強制リマウント
           userId={uid}
           displayName={displayName}
           roomId={roomId}
@@ -631,11 +668,7 @@ function BingoCardPageInner() {
           debugMode={debug}
         />
 
-        {/* ▼ 変更点②：コード入力欄を復活（適用時にUIへ即反映） */}
-        <CodeRedeemer
-          userKey={uid}
-          onApplied={(newMax) => setMaxCards(newMax)}
-        />
+        <CodeRedeemer userKey={uid} onApplied={(newMax) => setMaxCards(newMax)} />
       </main>
     </div>
   )
