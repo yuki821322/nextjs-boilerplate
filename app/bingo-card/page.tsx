@@ -435,13 +435,15 @@ function BingoCardPageInner() {
 
   return (
     <div className="relative min-h-dvh overflow-x-hidden bg-[#0a0c0f] text-white">
-      {/* decorative backgrounds to mimic screenshot */}
+      {/* decorative backgrounds */}
       <div className="pointer-events-none absolute -top-8 -left-8 h-[40vh] w-[80vw] rounded-[120px] bg-gradient-to-br from-violet-700/40 via-indigo-500/30 to-sky-500/20 blur-3xl" />
       <div className="pointer-events-none absolute right-6 top-24 h-44 w-44 rounded-full border border-white/25" />
       <div className="pointer-events-none absolute right-10 top-40 h-44 w-44 rounded-full border border-white/25" />
       <div className="pointer-events-none absolute right-6 top-60 h-44 w-44 rounded-full border border-white/25" />
 
-      <Navbar />
+      {/* ✅ Navbar削除：ここを完全に消す */}
+      {/* <Navbar /> */}
+
       <main className="mx-auto mt-8 max-w-screen-md px-4 pb-12">
         <h1 className="mb-2 text-center text-[clamp(30px,7.8vw,56px)] font-extrabold tracking-[0.06em]">
           B<span className="inline-block -mx-2 text-[.78em] align-top">丨</span>NGO CARD
@@ -463,6 +465,7 @@ function BingoCardPageInner() {
     </div>
   )
 }
+
 
 export default function BingoCardPage() {
   return (
