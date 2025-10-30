@@ -3,7 +3,7 @@
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import Navbar from '../components/app-nav'
-import LandingPage from '../components/landing-page'
+import LandingPage from '../lp/page'
 import { useSearchParams } from 'next/navigation'
 
 // ========= helpers =========

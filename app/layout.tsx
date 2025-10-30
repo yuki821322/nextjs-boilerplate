@@ -26,6 +26,7 @@ export const metadata: Metadata = {
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+
   return (
     <html lang="ja" suppressHydrationWarning>
       <body
@@ -33,7 +34,7 @@ export default function RootLayout({
       >
         {/* 
           共通ナビ：
-          ConditionalAppNav が /bingo-card 配下ではナビを非表示にする。
+          ConditionalAppNav が /bingo-card と / 配下ではナビを非表示にする。
           他の全ページでは今まで通り AppNav を表示。
         */}
         <ConditionalAppNav />

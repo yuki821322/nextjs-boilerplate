@@ -10,7 +10,7 @@ import AppNav from './app-nav'
  */
 export default function ConditionalAppNav() {
   const pathname = usePathname() || '/'
-  const HIDE_NAV_PREFIXES = ['/bingo-card'] // 将来増やすなら配列に追加
+  const HIDE_NAV_PREFIXES = ['/bingo-card', '/'] // 将来増やすなら配列に追加
 
   const hide = HIDE_NAV_PREFIXES.some((p) =>
     pathname === p || pathname.startsWith(`${p}/`)

@@ -110,6 +110,7 @@ export async function middleware(request: NextRequest) {
 
   // Skip middleware for auth routes, static files, and landing page
   if (
+    pathname.startsWith('/lp') ||
     pathname.startsWith('/api/auth') ||
     pathname.startsWith('/_next') ||
     pathname.startsWith('/favicon.ico') ||
@@ -140,7 +141,7 @@ export async function middleware(request: NextRequest) {
   const user = await getAuthenticatedUser(request);
   
   if (!user) {
-    return NextResponse.redirect(new URL('/', request.url));
+    return NextResponse.redirect(new URL('/lp', request.url));
   }
 
   return NextResponse.next();
