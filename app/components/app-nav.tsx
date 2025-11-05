@@ -10,11 +10,12 @@ const links = [
   { href: '/draw-screen', label: 'Draw Screen' },
 ]
 
+// 🟣 LP のパスを指定（必要に応じて変更）
+const HIDE_ON_PATHS = ['/', '/lp']
+
 export default function AppNav() {
-  // SSR→CSR差分対策：初期は中立表示、マウント後にだけアクティブ判定
   const [mounted, setMounted] = useState(false)
   const [pathname, setPathname] = useState<string>('/')
-
   const [user, setUser] = useState<any>(null)
   const [isLoading, setIsLoading] = useState(true)
 
@@ -39,12 +40,15 @@ export default function AppNav() {
 
   const go = (href: string) => (e?: React.MouseEvent) => {
     e?.preventDefault()
-    window.location.assign(href) // フル遷移方針を維持
+    window.location.assign(href)
   }
 
   const base = 'px-3 py-2 rounded-md text-sm font-medium transition'
   const activeCls = 'bg-indigo-600 text-white'
   const inactiveCls = 'text-gray-700 hover:bg-gray-100'
+
+  // 🟣 LP では Nav を表示しない
+  if (mounted && HIDE_ON_PATHS.includes(pathname)) return null
 
   return (
     <nav className="fixed top-0 left-0 w-full bg-white/90 backdrop-blur border-b border-gray-200 z-[999999]">
