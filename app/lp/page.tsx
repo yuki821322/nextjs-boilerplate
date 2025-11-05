@@ -18,7 +18,7 @@ export default function LandingPage() {
               href="/api/auth/login"
               className="w-full bg-gradient-to-r from-indigo-500 to-blue-500 active:scale-95 text-white font-semibold py-3 md:py-3.5 px-4 rounded-xl transition duration-200 block text-center shadow-md active:shadow-inner"
             >
-              サインイン
+              ログイン
             </a>
 
             {/* サインアップ */}
