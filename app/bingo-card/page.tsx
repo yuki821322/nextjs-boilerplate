@@ -443,10 +443,6 @@ function BingoCardPageInner() {
       <div className="pointer-events-none absolute right-6 top-60 h-44 w-44 rounded-full border border-white/25" />
 
       <main className="relative mx-auto h-full max-w-screen-md px-3 py-3 flex flex-col justify-start max-[360px]:overflow-y-auto max-[360px]:overscroll-contain">
-        <h1 className="mb-1 max-[360px]:mb-0.5 text-center text-[clamp(22px,6.2vw,48px)] font-extrabold tracking-[0.06em]">
-          B<span className="inline-block -mx-2 text-[.78em] align-top">丨</span>NGO CARD
-        </h1>
-
         <CardsCarousel
           key={`cards-${resetNonce}`}
           userId={uid}
