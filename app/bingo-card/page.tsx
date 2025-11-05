@@ -4,6 +4,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import LandingPage from '../lp/page'
 import { useSearchParams } from 'next/navigation'
+import Image from 'next/image'
 
 // ========= helpers =========
 const range = (s: number, e: number) => Array.from({ length: e - s + 1 }, (_, i) => s + i)
@@ -170,9 +171,20 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
           <div className="relative w-full max-w-[min(94vw,660px)] aspect-[1/1.25] p-4 sm:p-5 max-[360px]:aspect-[1/1.1] max-[360px]:p-3">
             <div className="absolute inset-3 rounded-[28px] border border-white/30 ring-1 ring-white/20" />
             <div className="mt-1 mb-2 text-center tracking-[0.06em]">
-              <span className="text-[clamp(24px,6.4vw,40px)] font-extrabold text-white drop-shadow-[0_2px_4px_rgba(255,255,255,.2)]">
-                B<span className="inline-block -mx-1.5 text-[.8em] align-top">丨</span>NGO CARD
-              </span>
+              <div className="flex items-center justify-center gap-2">
+                {/* ← SVGアイコンをタイトル左に表示 */}
+                <Image
+                  src="/kdg.svg"
+                  alt="KDG logo"
+                  width={40}
+                  height={40}
+                  className="w-[clamp(26px,6vw,40px)] h-auto drop-shadow-[0_0_6px_rgba(255,255,255,.4)]"
+                  priority
+                />
+                <span className="text-[clamp(24px,6.4vw,40px)] font-extrabold text-white drop-shadow-[0_2px_4px_rgba(255,255,255,.2)]">
+                  B<span className="inline-block -mx-1.5 text-[.8em] align-top">丨</span>NGO CARD
+                </span>
+              </div>
             </div>
 
             <div className="grid grid-cols-5 gap-2 px-2">
