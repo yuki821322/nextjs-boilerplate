@@ -95,7 +95,7 @@ export default function LotteryScreenClient({ roomId }: { roomId: string }) {
     } finally { setLoading(false) }
   }
 
-  // ★ 部屋全体リセット（/api/room-reset を叩く → 参加者側は自動初期化）
+  // 部屋全体リセット
   const handleReset = async () => {
     if (!confirm('部屋全体を初期状態に戻します（出目・順位・参加者のカード構成）。よろしいですか？')) return
     try {
@@ -118,122 +118,159 @@ export default function LotteryScreenClient({ roomId }: { roomId: string }) {
   }
 
   return (
-    <section className="min-h-screen bg-white text-gray-900 selection:bg-indigo-100 selection:text-gray-900">
-      {/* ヘッダー */}
-      <header className="sticky top-0 z-10 border-b bg-white/95 backdrop-blur px-4 py-3">
+    <section className="min-h-screen bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white selection:bg-white/20 selection:text-white">
+      {/* ヘッダー（濃背景 × 白線 × 太字） */}
+      <header className="sticky top-0 z-10 border-b border-white/30 bg-[#121625]/90 backdrop-blur px-4 py-3">
         <div className="mx-auto max-w-6xl flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">抽選管理</h1>
-            <p className="text-sm sm:text-base text-gray-600">
-              ルーム: <span className="font-mono tabular-nums text-gray-800">{roomId}</span>
+          <div className="flex items-baseline gap-3">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-[0.02em] text-white">
+              抽選管理
+            </h1>
+            <p className="text-xs sm:text-sm text-white/70">
+              ルーム: <span className="font-mono tabular-nums text-white">{roomId}</span>
             </p>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            <button
-              onClick={handleDraw}
-              disabled={loading || remainingCount === 0}
-              className="rounded-xl bg-indigo-600 text-white px-4 sm:px-5 py-2.5 sm:py-3 text-base font-bold hover:bg-indigo-700 disabled:opacity-50 transition shadow-sm"
-              aria-label="番号を出す (D)"
-              title="番号を出す（D）"
-            >
+            <BtnPrimary onClick={handleDraw} disabled={loading || remainingCount === 0} title="番号を出す（D）">
               {loading ? '抽選中…' : '番号を出す'}
-            </button>
-            <button
-              onClick={fetchHistory}
-              className="rounded-xl border border-gray-300 text-gray-800 px-4 py-2.5 text-sm sm:text-base font-medium hover:bg-gray-50 transition"
-              aria-label="履歴を再取得 (Shift+D)"
-              title="履歴を再取得（Shift+D）"
-            >
-              再取得
-            </button>
-            <button
-              onClick={handleReset}
-              className="rounded-xl border border-red-300 text-red-600 px-4 py-2.5 text-sm sm:text-base font-semibold hover:bg-red-50 transition"
-              aria-label="リセット (R)"
-              title="リセット（R）"
-            >
-              リセット
-            </button>
-            <button
-              onClick={toggleFullscreen}
-              className="rounded-xl border border-gray-300 text-gray-800 px-3 py-2 text-sm sm:text-base hover:bg-gray-50 transition"
-              aria-label="フルスクリーン切替 (F)"
-              title="フルスクリーン切替（F）"
-            >
+            </BtnPrimary>
+            <BtnGhost onClick={fetchHistory} title="履歴を再取得（Shift+D）">再取得</BtnGhost>
+            <BtnDanger onClick={handleReset} title="リセット（R）">リセット</BtnDanger>
+            <BtnGhost onClick={toggleFullscreen} title="フルスクリーン切替（F）">
               {isFullscreen ? '⛶ 解除' : '⛶ 全画面'}
-            </button>
+            </BtnGhost>
           </div>
         </div>
       </header>
 
       <div className="mx-auto max-w-6xl px-4 py-5 sm:py-6">
         {error && (
-          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-700 text-base">
+          <div className="mb-4 rounded-xl border border-rose-400/60 bg-rose-600/15 px-4 py-3 text-rose-200 text-base">
             {error}
           </div>
         )}
 
-        {/* ステータス */}
+        {/* ステータス（白線・濃背景・はっきり文字） */}
         <section className="grid grid-cols-3 gap-3 sm:gap-4">
           <StatCard label="残り" value={`${remainingCount}`} sub={`/ ${TOTAL}`} />
           <StatCard label="累計" value={`${drawnCount}`} />
           <StatCard label="ルーム" value={roomId} mono />
         </section>
 
-        {/* 最新番号 */}
+        {/* 最新番号（中央の光るパネル） */}
         <section className="mt-6 sm:mt-8">
           <div className="mx-auto flex items-center justify-center">
-            <div className="w-40 h-40 sm:w-48 sm:h-48 rounded-2xl bg-gray-900 text-white shadow-xl flex items-center justify-center border border-gray-800">
+            <div className="relative w-40 h-40 sm:w-48 sm:h-48 rounded-2xl bg-[#0f131c] text-white shadow-[0_25px_60px_-10px_rgba(0,0,0,.7)] border border-white/40 ring-1 ring-white/20 flex items-center justify-center">
               <span
-                className="text-5xl sm:text-7xl font-extrabold font-mono tabular-nums leading-none"
+                className="text-5xl sm:text-7xl font-extrabold font-mono tabular-nums leading-none drop-shadow-[0_2px_6px_rgba(255,255,255,.25)]"
                 aria-live="polite"
               >
                 {lastNumber ?? '—'}
               </span>
+              <span className="pointer-events-none absolute inset-0 rounded-2xl"
+                style={{ background: 'radial-gradient(360px 160px at 50% 50%, rgba(255,255,255,.12), transparent 55%)' }} />
             </div>
           </div>
-          <p className="mt-2 text-center text-base text-gray-600">最新の番号</p>
+          <p className="mt-2 text-center text-sm sm:text-base text-white/80">最新の番号</p>
         </section>
 
+        {/* 履歴（自動段組でスマホに収まる） */}
         <HistoryList history={history} />
+
+        {/* ランキング（白線・濃背景） */}
         <BingoRanking roomId={roomId} />
       </div>
     </section>
   )
 }
 
+/* ====== 共通ボタン（bingo-card 風） ====== */
+function BtnPrimary(props: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  const { className = '', ...rest } = props
+  return (
+    <button
+      {...rest}
+      className={[
+        "rounded-xl bg-indigo-600 text-white px-4 sm:px-5 py-2.5 sm:py-3",
+        "text-base font-extrabold tracking-wide",
+        "hover:bg-indigo-500 active:scale-[0.98] disabled:opacity-50",
+        "border border-white/40 ring-1 ring-white/20 shadow-[0_0_18px_rgba(37,99,235,.45)]",
+        className,
+      ].join(' ')}
+    />
+  )
+}
+
+function BtnGhost(props: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  const { className = '', ...rest } = props
+  return (
+    <button
+      {...rest}
+      className={[
+        "rounded-xl px-4 py-2.5 text-sm sm:text-base font-semibold",
+        "text-white bg-white/5 hover:bg-white/10 active:scale-[0.98]",
+        "border border-white/40 ring-1 ring-white/20",
+        className,
+      ].join(' ')}
+    />
+  )
+}
+
+function BtnDanger(props: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  const { className = '', ...rest } = props
+  return (
+    <button
+      {...rest}
+      className={[
+        "rounded-xl px-4 py-2.5 text-sm sm:text-base font-extrabold",
+        "text-rose-200 bg-rose-500/15 hover:bg-rose-500/25 active:scale-[0.98]",
+        "border border-rose-300/70 ring-1 ring-white/10",
+        className,
+      ].join(' ')}
+    />
+  )
+}
+
+/* ====== ステータスカード ====== */
 function StatCard({ label, value, sub, mono }: { label: string; value: string; sub?: string; mono?: boolean }) {
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white px-4 py-3">
-      <p className="text-sm text-gray-600">{label}</p>
+    <div className="rounded-2xl border border-white/40 ring-1 ring-white/20 bg-[#0f131c] px-4 py-3 shadow-[0_20px_40px_-12px_rgba(0,0,0,.5)]">
+      <p className="text-xs sm:text-sm text-white/80">{label}</p>
       <div className="mt-1 flex items-end gap-1">
-        <span className={`text-3xl sm:text-4xl font-extrabold ${mono ? 'font-mono tabular-nums' : 'tabular-nums'}`}>
+        <span className={`text-3xl sm:text-4xl font-extrabold text-white drop-shadow-[0_2px_4px_rgba(255,255,255,.2)] ${mono ? 'font-mono tabular-nums' : 'tabular-nums'}`}>
           {value}
         </span>
-        {sub ? <span className="text-base text-gray-400">{sub}</span> : null}
+        {sub ? <span className="text-sm sm:text-base text-white/60">{sub}</span> : null}
       </div>
     </div>
   )
 }
 
+/* ====== 履歴（自動フィットのグリッド） ====== */
 function HistoryList({ history }: { history: DrawnItem[] }) {
-  const list = history.slice(0, 80)
+  const list = history.slice(0, 100)
   return (
     <section className="mt-8">
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-lg sm:text-xl font-extrabold text-gray-900 tracking-tight">履歴（新しい順）</h2>
-        <span className="text-sm text-gray-600">表示: {list.length}件</span>
+        <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-[0.02em]">履歴（新しい順）</h2>
+        <span className="text-sm text-white/80">表示: {list.length}件</span>
       </div>
 
       {list.length === 0 ? (
-        <p className="text-gray-600 text-base">まだ番号は出ていません</p>
+        <p className="text-white/80 text-base">まだ番号は出ていません</p>
       ) : (
-        <div className="grid grid-cols-10 sm:grid-cols-12 md:grid-cols-15 gap-2">
+        <div
+          className="gap-2"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(44px, 1fr))',
+          }}
+        >
           {list.map(h => (
             <div
               key={h.id}
-              className="h-11 sm:h-12 rounded-lg border border-gray-200 bg-gray-50 text-gray-900 font-extrabold flex items-center justify-center shadow-sm font-mono tabular-nums text-base sm:text-lg"
+              className="h-11 sm:h-12 rounded-lg border border-white/40 bg-white/10 text-white font-extrabold flex items-center justify-center shadow-[0_10px_24px_-8px_rgba(0,0,0,.5)] font-mono tabular-nums text-base sm:text-lg"
               title={new Date(h.createdAt).toLocaleString('ja-JP')}
             >
               {h.number}
@@ -269,11 +306,11 @@ function BingoRanking({ roomId }: { roomId: string }) {
 
   return (
     <section className="mt-10" aria-live="polite">
-      <h2 className="text-lg sm:text-xl font-extrabold text-gray-900 mb-2 tracking-tight">🏆 BINGO 順位</h2>
+      <h2 className="text-lg sm:text-xl font-extrabold text-white mb-2 tracking-[0.02em]">🏆 BINGO 順位</h2>
       {claims.length === 0 ? (
-        <p className="text-gray-600 text-base">まだBINGO申告はありません</p>
+        <p className="text-white/80 text-base">まだBINGO申告はありません</p>
       ) : (
-        <ol className="mx-auto max-w-2xl divide-y divide-gray-200 rounded-2xl border border-gray-200 bg-white">
+        <ol className="mx-auto max-w-2xl divide-y divide-white/20 rounded-2xl border border-white/40 ring-1 ring-white/10 bg-[#0f131c]">
           {claims.map((c, i) => (
             <RankRow key={c.id} claim={c} delayMs={Math.min(i * 60, 600)} />
           ))}
@@ -300,14 +337,14 @@ function RankRow({ claim, delayMs = 0 }: { claim: Claim; delayMs?: number }) {
       style={{ transitionDelay: `${delayMs}ms` }}
     >
       <div className="flex items-center gap-3">
-        <span className="w-8 text-right font-extrabold text-yellow-600 tabular-nums text-base sm:text-lg">
+        <span className="w-8 text-right font-extrabold text-yellow-300 tabular-nums text-base sm:text-lg drop-shadow-[0_2px_4px_rgba(255,255,255,.2)]">
           {claim.rank}.
         </span>
-        <span className="font-bold text-gray-900 text-base sm:text-lg">
+        <span className="font-bold text-white text-base sm:text-lg">
           {claim.displayName ?? 'Anonymous'}
         </span>
       </div>
-      <span className="text-sm text-gray-500 tabular-nums">
+      <span className="text-sm text-white/70 tabular-nums">
         {new Date(claim.createdAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
       </span>
     </li>
