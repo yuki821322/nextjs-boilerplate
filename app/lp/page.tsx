@@ -6,7 +6,7 @@ import { useMemo } from 'react'
 export default function LandingPage() {
   // 現在URLを returnTo に付けて、ログイン後に戻れるように
   const returnTo = useMemo(() => {
-    if (typeof window === 'undefined') return '/bingo-card'
+    if (typeof window === 'undefined') return `${process.env.NEXT_PUBLIC_BASE_URL}/bingo-card`
     return window.location.href
   }, [])
 
