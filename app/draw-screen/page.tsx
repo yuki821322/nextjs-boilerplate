@@ -39,7 +39,10 @@ export default function DrawScreen() {
   // ===== Fullscreen =====
   const enterFullscreen = async () => {
     try {
-      if (!document.fullscreenElement) await document.documentElement.requestFullscreen()
+      if (!document.fullscreenElement) {
+        const el: any = document.documentElement
+        await (el.requestFullscreen?.() || el.webkitRequestFullscreen?.())
+      }
     } catch {}
   }
 
@@ -155,24 +158,22 @@ export default function DrawScreen() {
 
   // ===== UI =====
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col overflow-hidden bg-[#0a0c0f] text-white">
-      {/* 背景グラデ */}
-      <div className="pointer-events-none absolute -top-10 -left-10 h-[42vh] w-[90vw] rounded-[120px] bg-gradient-to-br from-violet-700/30 via-indigo-500/20 to-sky-500/10 blur-3xl" />
+    <div className="fixed inset-0 z-[100] flex flex-col overflow-hidden bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
       {/* 斜めウォーターマーク */}
       <DiagonalWatermark />
 
-      {/* ヘッダー */}
-      <header className="flex w-full items-center justify-between px-4 md:px-8 py-3">
+      {/* ヘッダー（ブランドロックアップ） */}
+      <header className="flex w-full items-center justify-between px-4 md:px-8 py-3 border-b border-white/40 bg-black/25 ring-1 ring-white/10 backdrop-blur">
         <BrandLockup />
         <div className="flex items-center gap-3">
-          <div className="text-xs md:text-sm text-white/60">
-            Room: <span className="font-mono">{roomParam}</span>
+          <div className="text-xs md:text-sm text-white/80">
+            ルーム: <span className="font-mono">{roomParam}</span>
           </div>
           <button
             onClick={enterFullscreen}
-            className="hidden sm:inline-flex rounded-xl border border-white/20 bg-white/5 px-3 py-1.5 text-sm hover:bg-white/10"
+            className="hidden sm:inline-flex rounded-xl border border-white/40 ring-1 ring-white/10 bg-white/5 px-3 py-1.5 text-sm hover:bg-white/10 active:scale-[0.98]"
           >
-            フルスクリーン
+            全画面
           </button>
         </div>
       </header>
@@ -189,7 +190,7 @@ export default function DrawScreen() {
             </div>
 
             {isLoading ? (
-              <span className="text-lg md:text-xl text-white/60">読み込み中…</span>
+              <span className="text-lg md:text-xl text-white/70">読み込み中…</span>
             ) : displayNumber ? (
               <NumberReveal triggerKey={displayKey}>
                 <div className="text-center font-black relative">
@@ -209,7 +210,7 @@ export default function DrawScreen() {
                 </div>
               </NumberReveal>
             ) : (
-              <div className="text-xl md:text-2xl text-white/60">まだ番号は出ていません</div>
+              <div className="text-xl md:text-2xl text-white/70">まだ番号は出ていません</div>
             )}
           </Panel>
         </div>
@@ -219,11 +220,11 @@ export default function DrawScreen() {
           <Panel className="flex min-h-0 flex-1 flex-col">
             <PanelTitle>景品</PanelTitle>
             {prizeTotal == null || prizeRemain == null ? (
-              <div className="grid flex-1 place-items-center text-white/50">未設定</div>
+              <div className="grid flex-1 place-items-center text-white/70">未設定</div>
             ) : (
               <div className="flex flex-1 flex-col items-center justify-center">
                 <div className="text-5xl md:text-6xl font-black tabular-nums">{prizeRemain}</div>
-                <div className="mt-2 text-xs md:text-sm text-white/60">
+                <div className="mt-2 text-xs md:text-sm text-white/80">
                   残り / 全体: {prizeRemain} / {prizeTotal}
                 </div>
                 <div className="mt-4 w-full">
@@ -244,53 +245,46 @@ export default function DrawScreen() {
             )}
           </Panel>
 
-
-          {/* 右：景品／履歴 */}
           <Panel className="flex min-h-0 flex-1 flex-col">
-            <PanelTitle>番号履歴</PanelTitle>
-            <ul className="flex-1 space-y-2 overflow-auto pr-1">
-              {[...numbers].reverse().slice(0, 18).map((n, i) => {
-                const active = isShownLatest(n)
-                return (
-                  <li
-                    key={`${n}:${i}`}
-                    className={[
-                      // 安定レイアウト
-                      'flex items-center justify-between rounded-lg border bg-white/[0.04] px-3',
-                      'h-[44px] md:h-[48px]', // 高さ固定
-                      'overflow-hidden select-none',
-                      active
-                        ? 'border-sky-400/70 bg-sky-400/10 shadow-[0_0_18px_rgba(56,189,248,.25)]'
-                        : 'border-white/10',
-                    ].join(' ')}
-                    title={`${letterOf(n)} ${n}`}
-                  >
-                    {/* 数字部分 */}
-                    <span
-                      className="tabular-nums font-bold leading-none text-white"
-                      style={{
-                        fontSize: 'clamp(16px, 2.4vw, 20px)', // 可変だが枠内に収まる
-                        lineHeight: '1', // 縦方向の余白を排除
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        height: '100%',
-                      }}
-                    >
-                      {n}
-                    </span>
-
-                    {/* 列ラベル（BINGO） */}
-                    <span className="text-xs md:text-sm text-white/60 shrink-0 whitespace-nowrap ml-2">
-                      {letterOf(n)}
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
-          </Panel>
-
-
+              <PanelTitle>番号履歴</PanelTitle>
+              <ul className="flex-1 space-y-2.5 overflow-auto pr-1">
+                {[...numbers]
+                  .slice(-3) // 最新3件のみ
+                  .reverse()
+                  .map((n, i) => {
+                    const active = isShownLatest(n)
+                    const label = `${letterOf(n)}${n}` // ← 文字＋数字の一体表記
+                    return (
+                      <li
+                        key={`${n}:${i}`}
+                        className={[
+                          'flex items-center justify-center rounded-lg border bg-white/10 px-4',
+                          'h-[56px] md:h-[64px]',
+                          'overflow-hidden select-none transition-all duration-300 ease-out',
+                          active
+                            ? 'border-sky-400/80 bg-sky-400/20 shadow-[0_0_20px_rgba(56,189,248,.35)] scale-[1.01]'
+                            : 'border-white/40 opacity-95',
+                        ].join(' ')}
+                        title={label}
+                      >
+                        <span
+                          className="tabular-nums font-extrabold text-white tracking-wide drop-shadow-sm"
+                          style={{
+                            fontSize: 'clamp(22px, 3.2vw, 30px)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            height: '100%',
+                            letterSpacing: '0.05em',
+                          }}
+                        >
+                          {label}
+                        </span>
+                      </li>
+                    )
+                  })}
+              </ul>
+            </Panel>
 
         </aside>
       </section>
@@ -311,13 +305,13 @@ export default function DrawScreen() {
                         key={n}
                         title={`${letterOf(n)} ${n}`}
                         className={[
-                          'aspect-square select-none rounded-xl border text-center font-semibold tabular-nums',
+                          'aspect-square select-none rounded-xl border text-center font-extrabold tabular-nums',
                           'flex items-center justify-center text-[min(3.2vw,3.2vh)] md:text-[min(2.4vw,2.4vh)]',
                           hit
-                            ? 'border-sky-400/70 bg-sky-900/20 text-sky-200 shadow-[inset_0_0_0_1px_rgba(56,189,248,.35)]'
-                            : 'border-white/10 bg-white/[0.04] text-white/70',
+                            ? 'border-sky-400/80 bg-sky-900/25 text-sky-100 shadow-[inset_0_0_0_1px_rgba(125,211,252,.6)]'
+                            : 'border-white/40 bg-white/10 text-white',
                           latestGlow
-                            ? 'ring-4 md:ring-6 ring-sky-400/60 ring-offset-2 ring-offset-[#0a0c0f] shadow-[0_0_22px_rgba(56,189,248,.45)]'
+                            ? 'ring-4 md:ring-6 ring-sky-400/60 ring-offset-2 ring-offset-[#10131a] shadow-[0_0_22px_rgba(56,189,248,.45)]'
                             : '',
                         ].join(' ')}
                       >
@@ -332,7 +326,7 @@ export default function DrawScreen() {
         </Panel>
       </section>
 
-      <footer className="px-4 pb-4 text-center text-xs text-white/50 md:px-8">
+      <footer className="px-4 pb-4 text-center text-xs text-white/70 md:px-8">
         この画面は読み取り専用です。抽選の送出は管理画面から行ってください。
       </footer>
 
@@ -367,9 +361,9 @@ function BrandLockup() {
   return (
     <div className="flex items-center gap-2 select-none">
       <img
-        src="/KDG.jpg"
+        src="/kdg.svg" /* ← 白塗りにした kdg.svg を public 直下へ */
         alt="KDG"
-        className="h-[26px] w-[26px] rounded-md object-cover shadow-[0_0_18px_rgba(56,189,248,.35)] ring-1 ring-white/20"
+        className="h-[26px] w-[26px] object-contain"
         draggable={false}
       />
       <div
@@ -458,7 +452,7 @@ function Panel({ className = '', children }: { className?: string; children: Rea
   return (
     <div
       className={[
-        'relative rounded-[20px] border border-white/20 bg-black/30 p-4 shadow-[0_20px_60px_-10px_rgba(0,0,0,.6)] ring-1 ring-white/10',
+        'relative rounded-[20px] border border-white/40 bg-white/10 p-4 shadow-[0_20px_60px_-10px_rgba(0,0,0,.6)] ring-1 ring-white/10',
         className,
       ].join(' ')}
     >
@@ -478,7 +472,7 @@ function PanelTitle({ children }: { children: React.ReactNode }) {
   return (
     <div className="mb-2 flex items-center gap-2">
       <span className="inline-block h-3 w-1 rounded bg-sky-400" />
-      <h3 className="text-sm md:text-base font-semibold tracking-widest text-white/80">{children}</h3>
+      <h3 className="text-sm md:text-base font-semibold tracking-widest text-white">{children}</h3>
     </div>
   )
 }
@@ -489,4 +483,4 @@ function range(a: number, b: number) {
 }
 function randInt(min: number, max: number) {
   return Math.floor(Math.random() * (max - min + 1)) + min
-}
+}                   
