@@ -110,14 +110,15 @@ export async function middleware(request: NextRequest) {
 
   // Skip middleware for auth routes, static files, and landing page
   if (
-    pathname.startsWith('/lp') ||
-    pathname.startsWith('/api/auth') ||
-    pathname.startsWith('/_next') ||
-    pathname.startsWith('/favicon.ico') ||
-    pathname === '/'
-  ) {
-    return NextResponse.next();
-  }
+      pathname.startsWith('/_next') ||
+      pathname.startsWith('/api/auth') ||
+      pathname === '/' ||
+      pathname.startsWith('/lp') ||
+      pathname === '/favicon.ico' ||
+      /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|woff2?)$/i.test(pathname)
+    ) {
+      return NextResponse.next();
+    }
 
   // For API routes, check authentication
   if (pathname.startsWith('/api/')) {
