@@ -57,38 +57,71 @@ export default function SetNicknamePage() {
     }
   }
 
-  if (loading) return <div className="flex h-screen items-center justify-center">読み込み中…</div>
-  if (!user) return <div className="flex h-screen items-center justify-center">ログインが必要です</div>
+  if (loading)
+    return (
+      <div className="fixed inset-0 grid place-items-center bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
+        読み込み中…
+      </div>
+    )
+
+  if (!user)
+    return (
+      <div className="fixed inset-0 grid place-items-center bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
+        ログインが必要です
+      </div>
+    )
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-gray-50 px-4">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-lg">
-        <h1 className="text-2xl font-bold text-gray-800 mb-4">ニックネーム設定</h1>
-        <p className="text-gray-600 text-sm mb-6">
-          初めてのご利用ありがとうございます。<br />
-          ビンゴ大会で使うニックネームを登録してください！
+    <div className="fixed inset-0 h-[100svh] overflow-hidden bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
+      <main className="relative mx-auto h-full max-w-screen-md px-3 py-6 flex flex-col justify-center">
+        {/* Glass panel (bingo-card に寄せた見た目) */}
+        <div className="rounded-2xl border border-white/30 bg-black/30 p-6 sm:p-7 backdrop-blur-sm shadow-[0_6px_30px_rgba(255,255,255,0.08)]">
+          <h1 className="mb-3 text-2xl font-bold tracking-wide text-white/95 drop-shadow-[0_1px_2px_rgba(255,255,255,0.18)]">
+            ニックネーム設定
+          </h1>
+          <p className="mb-6 text-sm leading-relaxed text-white/80">
+            初めてのご利用ありがとうございます。
+            <br />
+            ビンゴ大会で使うニックネームを登録してください！
+          </p>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <input
+                type="text"
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value)}
+                maxLength={20}
+                placeholder="例：ゆうき777"
+                className="w-full rounded-lg border border-white/30 bg-white/10 px-3 py-2 text-white placeholder-white/60 outline-none transition focus:ring-2 focus:ring-sky-400/70"
+                autoComplete="nickname"
+                autoFocus
+              />
+              <div className="mt-1 text-[11px] text-white/60">※ 20文字以内・公序良俗に反しない名称でお願いします</div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting || !nickname.trim()}
+              className="w-full rounded-lg bg-gradient-to-r from-indigo-600 to-sky-600 py-2 font-semibold text-white shadow hover:from-indigo-500 hover:to-sky-500 disabled:opacity-50 disabled:grayscale"
+            >
+              {submitting ? '登録中…' : '登録する'}
+            </button>
+          </form>
+
+          {message && (
+            <p className="mt-4 text-center text-sm text-white/90">{message}</p>
+          )}
+        </div>
+
+        {/* footer note to match bingo-card subtle style */}
+        <p className="mt-4 text-center text-xs text-white/50">
+          この設定は後から変更できません。重複は登録できません。
         </p>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <input
-            type="text"
-            value={nickname}
-            onChange={(e) => setNickname(e.target.value)}
-            maxLength={20}
-            placeholder="例：ゆうき777"
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:ring-2 focus:ring-indigo-500"
-            autoComplete="nickname"
-            autoFocus
-          />
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-lg bg-indigo-600 py-2 text-white font-semibold hover:bg-indigo-700 disabled:opacity-50"
-          >
-            {submitting ? '登録中…' : '登録する'}
-          </button>
-        </form>
-        {message && <p className="mt-4 text-center text-sm text-gray-700">{message}</p>}
-      </div>
-    </main>
+      </main>
+
+      {/* subtle vignette like bingo-card */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_40%_at_50%_0%,rgba(255,255,255,0.08),transparent_60%)]" aria-hidden />
+    </div>
   )
 }
