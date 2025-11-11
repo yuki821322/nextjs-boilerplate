@@ -420,7 +420,6 @@ function CodeRedeemer({ userKey, onApplied }: { userKey: string; onApplied?: (n:
       const cur = Number(localStorage.getItem(`bingo-maxcards-v2-${userKey}`) || 1)
       const newMax = Math.min(3, cur + added)
       localStorage.setItem(`bingo-maxcards-v2-${userKey}`, String(newMax))
-      setMsg(`カード +${added}枚（最大${newMax}枚）`)
       onApplied?.(newMax)
       setCode('')
     } catch {
