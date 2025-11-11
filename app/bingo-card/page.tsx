@@ -16,7 +16,6 @@ function shuffle<T>(arr: T[]) {
   }
   return a
 }
-
 const COLUMN_RANGES = [range(1, 15), range(16, 30), range(31, 45), range(46, 60), range(61, 75)]
 type CardCell = { r: number; c: number; value: number | null; marked: boolean }
 
@@ -44,12 +43,8 @@ function useMaxCards(userKey: string, primingDefault = 1) {
         setMaxCardsState(Number.isFinite(val) ? val : 1)
       }
     }
-    try {
-      read()
-    } catch {}
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === storageKey) read()
-    }
+    try { read() } catch {}
+    const onStorage = (e: StorageEvent) => { if (e.key === storageKey) read() }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
   }, [storageKey, primingDefault])
@@ -107,17 +102,68 @@ function useOfficialDraws(roomId: string) {
         const res = await fetch(`/api/draw-number?room=${encodeURIComponent(roomId)}`, { cache: 'no-store' })
         if (!res.ok) return
         const json = await res.json()
-        if (mounted) setDraws((json.history ?? []).map((h: any) => Number(h.number)).filter(Number.isFinite))
+        if (mounted) {
+          const hist = (json.history ?? []).map((h: any) => Number(h.number)).filter(Number.isFinite)
+          setDraws(hist)
+        }
       } catch {}
     }
     fetchOnce()
     const id = setInterval(fetchOnce, 8000)
-    return () => {
-      mounted = false
-      clearInterval(id)
-    }
+    return () => { mounted = false; clearInterval(id) }
   }, [roomId])
   return new Set(draws)
+}
+
+// ========= reset watcher（追加） =========
+function useRoomResetWatcher(
+  roomId: string,
+  userKey: string,
+  onRemoteReset: () => void,
+  intervalMs = 5000
+) {
+  const lastKey = `bingo-lastreset-${roomId}`
+
+  useEffect(() => {
+    let alive = true
+    let timer: number | null = null
+
+    const readLocal = () => Number(localStorage.getItem(lastKey) || '0') || 0
+    const writeLocal = (v: number) => localStorage.setItem(lastKey, String(v))
+
+    const tick = async () => {
+      try {
+        const res = await fetch(`/api/room-info?room=${encodeURIComponent(roomId)}`, { cache: 'no-store' })
+        if (!res.ok) return
+        const data = await res.json()
+        const serverVer: number = Number(data?.resetVersion || 0) || 0
+        const localVer = readLocal()
+        if (localVer === 0) {
+          writeLocal(serverVer) // 初回は保持のみ
+          return
+        }
+        if (serverVer > localVer) {
+          writeLocal(serverVer)
+          if (alive) onRemoteReset()
+        }
+      } catch {}
+    }
+
+    tick()
+    timer = window.setInterval(tick, intervalMs)
+
+    return () => { alive = false; if (timer) window.clearInterval(timer) }
+  }, [roomId, userKey, onRemoteReset, intervalMs])
+}
+
+// 参加者カードのローカルストレージを初期化（枚数=1、全カードクリア、カード0は新規生成イベントで指示）
+function performLocalCardReset(userKey: string) {
+  localStorage.setItem(`bingo-maxcards-v2-${userKey}`, '1')
+  for (let i = 0; i < 3; i++) {
+    localStorage.removeItem(`bingo-card-${userKey}-${i}`)
+    localStorage.removeItem(`bingo-marks-${userKey}-${i}`)
+  }
+  window.dispatchEvent(new CustomEvent('kdg:bingo:roomreset', { detail: { userKey } }))
 }
 
 // ========= visual helpers =========
@@ -144,6 +190,22 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
   const { card, setCard } = usePersistentCard(userId, index)
   const officialSet = useOfficialDraws(roomId)
 
+  const [claiming, setClaiming] = useState(false)
+  const [claimed, setClaimed] = useState(false)
+  const [claimMsg, setClaimMsg] = useState<string | null>(null)
+
+  // 追加：リセットイベントで自カードを再生成
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const ce = e as CustomEvent<{ userKey: string }>
+      const targetUser = ce?.detail?.userKey
+      if (!targetUser || targetUser !== (userId ?? 'guest')) return
+      setCard(generateNewCard())
+    }
+    window.addEventListener('kdg:bingo:roomreset', handler as EventListener)
+    return () => window.removeEventListener('kdg:bingo:roomreset', handler as EventListener)
+  }, [userId, setCard])
+
   const toggle = (r: number, c: number) => {
     setCard(prev => {
       if (!prev) return prev
@@ -164,6 +226,53 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
   }, [card])
   const isBingo = bingoCount > 0
 
+  // BINGO申告：POST → 失敗時 GET フォールバック
+  const sendBingoClaim = async () => {
+    if (claiming || claimed || !isBingo) return
+    setClaiming(true)
+    setClaimMsg(null)
+    try {
+      const payload = {
+        roomId,
+        userId,
+        displayName,
+        nickname: displayName, // サーバがnickname想定でも拾えるよう両方送る
+        cardIndex: index,
+        bingoCount,
+      }
+      const res = await fetch('/api/bingo-claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      let ok = res.ok
+      if (!ok) {
+        const qs = new URLSearchParams(
+          Object.entries({
+            roomId,
+            userId,
+            displayName,
+            nickname: displayName,
+            cardIndex: String(index),
+            bingoCount: String(bingoCount),
+          }),
+        )
+        const res2 = await fetch(`/api/bingo-claim?${qs.toString()}`, { method: 'GET' })
+        ok = res2.ok
+      }
+      if (ok) {
+        setClaimed(true)
+        setClaimMsg('BINGOを送信しました')
+      } else {
+        setClaimMsg('送信に失敗しました')
+      }
+    } catch {
+      setClaimMsg('ネットワークエラー')
+    } finally {
+      setClaiming(false)
+    }
+  }
+
   return (
     <section className="mt-2 mb-5">
       <div className="flex justify-center">
@@ -172,7 +281,6 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
             <div className="absolute inset-3 rounded-[28px] border border-white/30 ring-1 ring-white/20" />
             <div className="mt-1 mb-2 text-center tracking-[0.06em]">
               <div className="flex items-center justify-center gap-2">
-                {/* ← SVGアイコンをタイトル左に表示 */}
                 <Image
                   src="/kdg.svg"
                   alt="KDG logo"
@@ -236,9 +344,19 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
             )}
 
             {isBingo && (
-              <button className="absolute left-1/2 -translate-x-1/2 -top-3 rounded-full bg-emerald-500 px-6 py-2 text-lg max-[360px]:text-base text-white shadow-[0_0_25px_rgba(16,185,129,.65)] ring-8 ring-emerald-400/20 hover:scale-[1.03] active:scale-[0.98]">
-                BINGO!
+              <button
+                onClick={sendBingoClaim}
+                disabled={claiming || claimed}
+                className="absolute left-1/2 -translate-x-1/2 -top-3 rounded-full bg-emerald-500 px-6 py-2 text-lg max-[360px]:text-base text-white shadow-[0_0_25px_rgba(16,185,129,.65)] ring-8 ring-emerald-400/20 hover:scale-[1.03] active:scale-[0.98] disabled:opacity-60"
+              >
+                {claimed ? 'SENT' : claiming ? 'SENDING…' : 'BINGO!'}
               </button>
+            )}
+
+            {!!claimMsg && (
+              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 text-sm text-emerald-300">
+                {claimMsg}
+              </div>
             )}
           </div>
         </TiltCard>
@@ -330,6 +448,12 @@ function BingoCardPageInner() {
 
   const { maxCards, setMaxCards } = useMaxCards(uid, 1)
 
+  // 追加：リセット監視→ローカル初期化（枚数=1 & 新カード）
+  useRoomResetWatcher(roomId, uid, () => {
+    performLocalCardReset(uid)
+    setMaxCards(1)
+  }, 4000)
+
   if (loading)
     return (
       <div className="fixed inset-0 h-[100svh] flex items-center justify-center bg-[#141824] text-white">
@@ -341,8 +465,26 @@ function BingoCardPageInner() {
   return (
     <div className="fixed inset-0 h-[100svh] overflow-hidden overflow-x-hidden bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
       <main className="relative mx-auto h-full max-w-screen-md px-3 py-3 flex flex-col justify-start max-[360px]:overflow-y-auto max-[360px]:overscroll-contain">
-        <BingoBoard userId={uid} displayName={displayName} roomId={roomId} index={0} debugMode={debug} />
+        {/* 横スライダー（スナップ） */}
+        <div className="-mx-3 pb-2">
+          <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory px-3 no-scrollbar">
+            {Array.from({ length: maxCards }).map((_, i) => (
+              <div key={i} className="min-w-full snap-center">
+                <BingoBoard userId={uid} displayName={displayName} roomId={roomId} index={i} debugMode={debug} />
+              </div>
+            ))}
+          </div>
+        </div>
+
         <CodeRedeemer userKey={uid} onApplied={n => setMaxCards(n)} />
+
+        {/* インジケータ（任意） */}
+        <div className="mt-2 flex justify-center gap-1">
+          {Array.from({ length: maxCards }).map((_, i) => (
+            <span key={i} className="h-1.5 w-1.5 rounded-full bg-white/40" />
+          ))}
+        </div>
+
         <p className="mt-3 text-center text-xs text-white/100">KDG presents.</p>
       </main>
     </div>

@@ -18,3 +18,5 @@ export async function GET(req: NextRequest) {
     resetAt: room?.resetAt ?? null,
   })
 }
+
+
