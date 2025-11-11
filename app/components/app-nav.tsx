@@ -11,7 +11,7 @@ const links = [
 ]
 
 // 🟣 LP のパスを指定（必要に応じて変更）
-const HIDE_ON_PATHS = ['/', '/lp', '/set-nickname']
+const HIDE_ON_PATHS = ['/', '/lp', '/set-nickname','/draw-screen']
 
 export default function AppNav() {
   const [mounted, setMounted] = useState(false)

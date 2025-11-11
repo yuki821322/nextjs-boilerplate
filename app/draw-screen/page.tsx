@@ -166,7 +166,7 @@ export default function DrawScreen() {
       <header className="flex w-full items-center justify-between px-4 md:px-8 py-3 border-b border-white/40 bg-black/25 ring-1 ring-white/10 backdrop-blur">
         <BrandLockup />
         <div className="flex items-center gap-3">
-          <div className="text-xs md:text-sm text-white/80">
+          {/* <div className="text-xs md:text-sm text-white/80">
             ルーム: <span className="font-mono">{roomParam}</span>
           </div>
           <button
@@ -174,7 +174,7 @@ export default function DrawScreen() {
             className="hidden sm:inline-flex rounded-xl border border-white/40 ring-1 ring-white/10 bg-white/5 px-3 py-1.5 text-sm hover:bg-white/10 active:scale-[0.98]"
           >
             全画面
-          </button>
+          </button> */}
         </div>
       </header>
 
@@ -263,14 +263,14 @@ export default function DrawScreen() {
                           'overflow-hidden select-none transition-all duration-300 ease-out',
                           active
                             ? 'border-sky-400/80 bg-sky-400/20 shadow-[0_0_20px_rgba(56,189,248,.35)] scale-[1.01]'
-                            : 'border-white/40 opacity-95',
+                            : 'border-white/40 opacity-85',
                         ].join(' ')}
                         title={label}
                       >
                         <span
                           className="tabular-nums font-extrabold text-white tracking-wide drop-shadow-sm"
                           style={{
-                            fontSize: 'clamp(22px, 3.2vw, 30px)',
+                            fontSize: 'clamp(20px, 3.2vw, 40px)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
