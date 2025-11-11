@@ -186,22 +186,36 @@ function countBingosBy(card: CardCell[][], isFilled: (r: number, c: number) => b
 
 // ========= user bar（追加） =========
 function UserBar(
-  { displayName, onLogout }: { displayName: string; onLogout: () => void } & { picture?: string }
+  { displayName, onLogout, cardCount }: { displayName: string; onLogout: () => void; cardCount: number } & { picture?: string }
 ) {
   return (
-    <div className="mb-3 flex items-center justify-between rounded-xl border border-white/35 bg-white/10 px-4 py-2 ring-1 ring-white/10">
-      <div className="font-semibold text-white text-base tracking-wide">
-        {displayName}
+    <div className="mb-3 flex items-center justify-between rounded-xl border border-white/30 bg-black/30 px-4 py-2 backdrop-blur-sm shadow-[0_2px_12px_rgba(255,255,255,0.08)]">
+      {/* 左側：ユーザー名＋カード数 */}
+      <div className="flex items-center gap-3">
+        <div className="font-semibold text-white/95 text-base tracking-wide drop-shadow-[0_1px_2px_rgba(255,255,255,0.2)]">
+          {displayName}
+        </div>
+        <span
+          className="rounded-md border border-white/25 bg-white/10 px-2 py-0.5 text-xs font-semibold text-white/80 shadow-[inset_0_0_6px_rgba(255,255,255,0.1)]"
+          title="現在のカード枚数"
+        >
+          カード枚数: {cardCount}
+        </span>
       </div>
+
+      {/* 右側：ログアウトボタン */}
       <button
         onClick={onLogout}
-        className="rounded-lg border border-white/40 bg-white/10 px-3 py-1.5 text-sm font-semibold text-white hover:bg-white/15 active:scale-[0.98]"
+        className="rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-sm font-semibold text-white/90 hover:bg-white/15 active:scale-[0.98] transition"
       >
         ログアウト
       </button>
     </div>
   )
 }
+
+
+
 
 
 // ========= board =========
@@ -305,11 +319,11 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
                   alt="KDG logo"
                   width={40}
                   height={40}
-                  className="w-[clamp(26px,6vw,40px)] h-auto drop-shadow-[0_0_6px_rgba(255,255,255,.4)]"
+                  className="w-[clamp(60px,6vw,40px)] h-auto drop-shadow-[0_0_6px_rgba(255,255,255,.4)]"
                   priority
                 />
                 <span className="text-[clamp(24px,6.4vw,40px)] font-extrabold text-white drop-shadow-[0_2px_4px_rgba(255,255,255,.2)]">
-                  B<span className="inline-block -mx-1.5 text-[.8em] align-top">丨</span>NGO CARD
+                  BINGO CARD
                 </span>
               </div>
             </div>
@@ -494,7 +508,9 @@ function BingoCardPageInner() {
     <div className="fixed inset-0 h-[100svh] overflow-hidden overflow-x-hidden bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
       <main className="relative mx-auto h-full max-w-screen-md px-3 py-3 flex flex-col justify-start max-[360px]:overflow-y-auto max-[360px]:overscroll-contain">
         {/* 追加：ユーザー情報バー（ニックネーム表示＆ログアウト） */}
-        <UserBar displayName={displayName} picture={picture} onLogout={onLogout} />
+
+        <UserBar displayName={displayName} picture={picture} onLogout={onLogout} cardCount={maxCards} />
+
 
         {/* 横スライダー（スナップ） */}
         <div className="-mx-3 pb-2">
