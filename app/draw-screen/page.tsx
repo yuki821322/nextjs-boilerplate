@@ -6,6 +6,9 @@ import { useEffect, useRef, useState } from 'react'
 type BingoLetter = 'B' | 'I' | 'N' | 'G' | 'O'
 type DrawRecordRaw = { number: number | string }
 
+// 景品型
+type Prize = { id: string; name: string; total: number; awarded: number; sortOrder: number }
+
 const ALL_COLS = [
   { key: 'B' as const, range: [1, 15] as const },
   { key: 'I' as const, range: [16, 30] as const },
@@ -25,6 +28,9 @@ export default function DrawScreen() {
   const [numbers, setNumbers] = useState<number[]>([])
   const [displayNumber, setDisplayNumber] = useState<number | null>(null)
   const [isRolling, setIsRolling] = useState(false)
+
+  // 景品（追加）
+  const [prizes, setPrizes] = useState<Prize[]>([])
   const [prizeTotal, setPrizeTotal] = useState<number | null>(null)
   const [prizeRemain, setPrizeRemain] = useState<number | null>(null)
 
@@ -85,7 +91,7 @@ export default function DrawScreen() {
     return () => { mounted = false; if (timer) window.clearInterval(timer); ctrl.abort() }
   }, [roomParam])
 
-  // ===== Fetch prizes (optional) =====
+  // ===== Fetch prizes（追加：リスト＋合計/残りを10秒ごとに反映） =====
   useEffect(() => {
     let timer: number | null = null
     const ctrl = new AbortController()
@@ -95,9 +101,10 @@ export default function DrawScreen() {
           cache: 'no-store',
           signal: ctrl.signal,
         })
-        // 未設定ならAPI側で204/404にしてもOK（ここでは無視）
+        // 未設定ならAPI側で204/404でもOK（ここでは無視）
         if (!res.ok) return
         const data = await res.json()
+        if (Array.isArray(data?.prizes)) setPrizes(data.prizes as Prize[])
         if (typeof data?.total === 'number' || data?.total === null) setPrizeTotal(data.total)
         if (typeof data?.remaining === 'number' || data?.remaining === null) setPrizeRemain(data.remaining)
       } catch {}
@@ -217,18 +224,78 @@ export default function DrawScreen() {
 
         {/* 右：景品／履歴 */}
         <aside className="lg:col-span-1 flex min-h-0 flex-col gap-4 lg:gap-6">
+          {/* === 追加済み：景品パネル === */}
           <Panel className="flex min-h-0 flex-1 flex-col">
-            <PanelTitle>景品</PanelTitle>
-            {prizeTotal == null || prizeRemain == null ? (
-              <div className="grid flex-1 place-items-center text-white/70">未設定</div>
-            ) : (
-              <div className="flex flex-1 flex-col items-center justify-center">
-                <div className="text-5xl md:text-6xl font-black tabular-nums">{prizeRemain}</div>
-                <div className="mt-2 text-xs md:text-sm text-white/80">
-                  残り / 全体: {prizeRemain} / {prizeTotal}
+              <PanelTitle>景品</PanelTitle>
+
+              {/* リスト or 未設定 */}
+              {Array.isArray(prizes) && prizes.length > 0 ? (
+                <div className="flex-1 overflow-auto pr-1">
+                  <ul className="space-y-2">
+                    {prizes.map((p) => {
+                      const done = p.awarded >= p.total
+                      const pct = p.total > 0 ? Math.min(100, Math.max(0, (p.awarded / p.total) * 100)) : 0
+                      return (
+                        <li
+                          key={p.id}
+                          className={[
+                            'rounded-lg border px-3 py-2 transition-shadow',
+                            done
+                              ? 'border-sky-400/70 bg-sky-500/10 shadow-[0_0_18px_rgba(56,189,248,.25)]'
+                              : 'border-white/40 bg-white/10',
+                          ].join(' ')}
+                          title={`${p.name}（${p.awarded}/${p.total}）`}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <span
+                                className={[
+                                  'text-base md:text-lg font-bold tracking-wide break-words',
+                                  done ? 'line-through opacity-80' : '',
+                                ].join(' ')}
+                              >
+                                {p.name}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {done && (
+                                <span className="hidden md:inline-block rounded-md border border-sky-300/70 bg-sky-400/15 px-2 py-0.5 text-[11px] font-semibold text-sky-100">
+                                  配布済
+                                </span>
+                              )}
+                              <span className="text-sm md:text-base tabular-nums text-white/80">
+                                {p.awarded} / {p.total}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* 行ゲージ */}
+                          <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
+                            <div
+                              className="h-full bg-emerald-500"
+                              style={{ width: `${pct}%`, boxShadow: '0 0 14px rgba(16,185,129,.45)' }}
+                              aria-hidden
+                            />
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ul>
                 </div>
-                <div className="mt-4 w-full">
-                  <div className="h-2 overflow-hidden rounded-full bg-white/10">
+              ) : (
+                <div className="grid flex-1 place-items-center text-white/70">未設定</div>
+              )}
+
+              {/* 合計/残り（既存互換表示） */}
+              {prizeTotal != null && prizeRemain != null && (
+                <div className="mt-3">
+                  <div className="flex items-baseline justify-between text-xs md:text-sm text-white/80">
+                    <span>残り / 全体: {prizeRemain} / {prizeTotal}</span>
+                    <span className="tabular-nums">
+                      進捗: {prizeTotal > 0 ? Math.round(((prizeTotal - prizeRemain) / prizeTotal) * 100) : 0}%
+                    </span>
+                  </div>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10" aria-hidden>
                     <div
                       className="h-full bg-emerald-500"
                       style={{
@@ -241,51 +308,50 @@ export default function DrawScreen() {
                     />
                   </div>
                 </div>
-              </div>
-            )}
+              )}
           </Panel>
 
-          <Panel className="flex min-h-0 flex-1 flex-col">
-              <PanelTitle>番号履歴</PanelTitle>
-              <ul className="flex-1 space-y-2.5 overflow-auto pr-1">
-                {[...numbers]
-                  .slice(-3) // 最新3件のみ
-                  .reverse()
-                  .map((n, i) => {
-                    const active = isShownLatest(n)
-                    const label = `${letterOf(n)}${n}` // ← 文字＋数字の一体表記
-                    return (
-                      <li
-                        key={`${n}:${i}`}
-                        className={[
-                          'flex items-center justify-center rounded-lg border bg-white/10 px-4',
-                          'h-[56px] md:h-[64px]',
-                          'overflow-hidden select-none transition-all duration-300 ease-out',
-                          active
-                            ? 'border-sky-400/80 bg-sky-400/20 shadow-[0_0_20px_rgba(56,189,248,.35)] scale-[1.01]'
-                            : 'border-white/40 opacity-85',
-                        ].join(' ')}
-                        title={label}
-                      >
-                        <span
-                          className="tabular-nums font-extrabold text-white tracking-wide drop-shadow-sm"
-                          style={{
-                            fontSize: 'clamp(20px, 3.2vw, 40px)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            height: '100%',
-                            letterSpacing: '0.05em',
-                          }}
-                        >
-                          {label}
-                        </span>
-                      </li>
-                    )
-                  })}
-              </ul>
-            </Panel>
 
+          <Panel className="flex min-h-0 flex-1 flex-col">
+            <PanelTitle>番号履歴</PanelTitle>
+            <ul className="flex-1 space-y-2.5 overflow-auto pr-1">
+              {[...numbers]
+                .slice(-3) // 最新3件のみ
+                .reverse()
+                .map((n, i) => {
+                  const active = isShownLatest(n)
+                  const label = `${letterOf(n)}${n}` // ← 文字＋数字の一体表記
+                  return (
+                    <li
+                      key={`${n}:${i}`}
+                      className={[
+                        'flex items-center justify-center rounded-lg border bg-white/10 px-4',
+                        'h-[56px] md:h-[64px]',
+                        'overflow-hidden select-none transition-all duration-300 ease-out',
+                        active
+                          ? 'border-sky-400/80 bg-sky-400/20 shadow-[0_0_20px_rgba(56,189,248,.35)] scale-[1.01]'
+                          : 'border-white/40 opacity-85',
+                      ].join(' ')}
+                      title={label}
+                    >
+                      <span
+                        className="tabular-nums font-extrabold text-white tracking-wide drop-shadow-sm"
+                        style={{
+                          fontSize: 'clamp(20px, 3.2vw, 40px)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          height: '100%',
+                          letterSpacing: '0.05em',
+                        }}
+                      >
+                        {label}
+                      </span>
+                    </li>
+                  )
+                })}
+            </ul>
+          </Panel>
         </aside>
       </section>
 
@@ -483,4 +549,4 @@ function range(a: number, b: number) {
 }
 function randInt(min: number, max: number) {
   return Math.floor(Math.random() * (max - min + 1)) + min
-}                   
+}

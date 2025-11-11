@@ -77,6 +77,7 @@ model Room {
 
   drawnNumbers DrawnNumber[]
   claims       BingoClaim[]
+  prizes       Prize[] 
 
   @@map("rooms")
   @@schema("public")
@@ -113,5 +114,23 @@ model BingoClaim {
   @@index([roomId, createdAt])
   @@index([userId])
   @@map("bingo_claims")
+  @@schema("public")
+}
+
+model Prize {
+  id        String   @id @default(uuid())
+  roomId    String
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  name      String
+  total     Int      @default(1)   // 用意数（例: 3等=4）
+  awarded   Int      @default(0)   // 配布済み数（チェックで増減）
+  sortOrder Int      @default(0)   // 表示順
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([roomId, sortOrder])
+  @@map("prizes")
   @@schema("public")
 }

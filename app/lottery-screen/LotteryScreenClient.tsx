@@ -180,6 +180,9 @@ export default function LotteryScreenClient({ roomId }: { roomId: string }) {
 
         {/* ランキング（白線・濃背景） */}
         <BingoRanking roomId={roomId} />
+
+        {/* 🎁 景品の設定・配布（追加機能） */}
+        <PrizeManager roomId={roomId} />
       </div>
     </section>
   )
@@ -348,5 +351,191 @@ function RankRow({ claim, delayMs = 0 }: { claim: Claim; delayMs?: number }) {
         {new Date(claim.createdAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
       </span>
     </li>
+  )
+}
+
+/* ====== 追加：景品マネージャ ====== */
+function PrizeManager({ roomId }: { roomId: string }) {
+  type Prize = { id?: string; name: string; total: number; awarded: number; sortOrder: number }
+  const [serverPrizes, setServerPrizes] = useState<Prize[]>([])
+  const [draft, setDraft] = useState<Prize[]>([])
+  const [loading, setLoading] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+
+  const fetchPrizes = async () => {
+    try {
+      const res = await fetch(`/api/prizes?room=${encodeURIComponent(roomId)}`, { cache: 'no-store' })
+      if (!res.ok) return
+      const data = await res.json()
+      const list: Prize[] = (data.prizes ?? []).map((p: any, i: number) => ({
+        id: p.id, name: p.name, total: p.total, awarded: p.awarded, sortOrder: Number.isFinite(p.sortOrder) ? p.sortOrder : i,
+      }))
+      setServerPrizes(list)
+      setDraft(list)
+    } catch (e) { console.error(e) }
+  }
+
+  useEffect(() => { fetchPrizes() }, [roomId])
+
+  // 初期テンプレート（空なら差し込む）
+  useEffect(() => {
+    if (serverPrizes.length === 0) {
+      setDraft([
+        { name: '1等', total: 1, awarded: 0, sortOrder: 0 },
+        { name: '2等', total: 1, awarded: 0, sortOrder: 1 },
+        { name: '3等', total: 4, awarded: 0, sortOrder: 2 },
+      ])
+    }
+  }, [serverPrizes.length])
+
+  const setRow = (idx: number, patch: Partial<Prize>) =>
+    setDraft(cur => cur.map((p, i) => (i === idx ? { ...p, ...patch } : p)))
+
+  const addRow = () =>
+    setDraft(cur => [...cur, { name: `新しい景品`, total: 1, awarded: 0, sortOrder: cur.length }])
+
+  const removeRow = (idx: number) =>
+    setDraft(cur => cur.filter((_, i) => i !== idx).map((p, i) => ({ ...p, sortOrder: i })))
+
+  const saveAll = async () => {
+    setLoading(true); setMsg(null)
+    try {
+      const body = {
+        prizes: draft.map((p, i) => ({ name: p.name || `景品${i + 1}`, total: Math.max(0, Math.trunc(p.total || 0)), sortOrder: i })),
+      }
+      const headers: HeadersInit = { 'Content-Type': 'application/json' }
+      if (process.env.NEXT_PUBLIC_DRAW_ADMIN_KEY) headers['x-admin-key'] = process.env.NEXT_PUBLIC_DRAW_ADMIN_KEY!
+      const res = await fetch(`/api/prizes?room=${encodeURIComponent(roomId)}`, { method: 'POST', headers, body: JSON.stringify(body) })
+      if (!res.ok) throw new Error('保存に失敗しました')
+      await fetchPrizes()
+      setMsg('保存しました')
+    } catch (e: any) {
+      setMsg(e.message || '保存に失敗しました')
+    } finally { setLoading(false) }
+  }
+
+  // awarded を PATCH（チェックボックスの合計 = awarded）
+  const pushAwarded = async (index: number, newAwarded: number) => {
+    try {
+      const target = serverPrizes[index]
+      if (!target?.id) return
+      const headers: HeadersInit = { 'Content-Type': 'application/json' }
+      if (process.env.NEXT_PUBLIC_DRAW_ADMIN_KEY) headers['x-admin-key'] = process.env.NEXT_PUBLIC_DRAW_ADMIN_KEY!
+      const res = await fetch(`/api/prizes?room=${encodeURIComponent(roomId)}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ updates: [{ id: target.id, awarded: newAwarded }], clamp: true }),
+      })
+      if (!res.ok) throw new Error('更新に失敗しました')
+      const data = await res.json()
+      const list: Prize[] = (data.prizes ?? []).map((p: any, i: number) => ({
+        id: p.id, name: p.name, total: p.total, awarded: p.awarded, sortOrder: Number.isFinite(p.sortOrder) ? p.sortOrder : i,
+      }))
+      setServerPrizes(list)
+      setDraft(list)
+    } catch (e) { console.error(e) }
+  }
+
+  return (
+    <section className="mt-10">
+      <h2 className="text-lg sm:text-xl font-extrabold text-white mb-2 tracking-[0.02em]">🎁 景品の設定・配布</h2>
+
+      {/* 編集テーブル */}
+      <div className="overflow-x-auto rounded-2xl border border-white/40 ring-1 ring-white/20 bg-[#0f131c]">
+        <table className="w-full min-w-[640px] text-sm">
+          <thead className="text-white/80">
+            <tr className="border-b border-white/20">
+              <th className="px-3 py-2 text-left">並び</th>
+              <th className="px-3 py-2 text-left">景品名</th>
+              <th className="px-3 py-2 text-right">用意数</th>
+              <th className="px-3 py-2 text-left">配布チェック</th>
+              <th className="px-3 py-2"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {draft.map((p, i) => {
+              const checks = Math.max(0, Math.trunc(p.total || 0))
+              const awarded = Math.max(0, Math.min(checks, Math.trunc(p.awarded || 0)))
+              return (
+                <tr key={i} className="border-b border-white/10">
+                  <td className="px-3 py-2 text-white/80 tabular-nums">{i + 1}</td>
+                  <td className="px-3 py-2">
+                    <input
+                      className="w-full rounded-md bg-white/10 border border-white/30 px-2 py-1 text-white"
+                      value={p.name}
+                      onChange={e => setRow(i, { name: e.target.value })}
+                      placeholder={`例) ${i + 1}等`}
+                    />
+                  </td>
+                  <td className="px-3 py-2">
+                    <input
+                      type="number"
+                      min={0}
+                      className="w-20 text-right rounded-md bg-white/10 border border-white/30 px-2 py-1 text-white"
+                      value={p.total}
+                      onChange={e => setRow(i, { total: Math.max(0, Math.trunc(+e.target.value || 0)) })}
+                    />
+                  </td>
+                  <td className="px-3 py-2">
+                    {/* サーバに既に存在する行だけ、配布チェックを有効化 */}
+                    {serverPrizes[i]?.id ? (
+                      <div className="flex flex-wrap gap-2">
+                        {Array.from({ length: checks }).map((_, j) => {
+                          const checked = j < awarded
+                          return (
+                            <label key={j} className="inline-flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                className="h-4 w-4 accent-sky-400"
+                                checked={checked}
+                                onChange={() => {
+                                  const next = checked ? awarded - 1 : awarded + 1
+                                  pushAwarded(i, next)
+                                }}
+                              />
+                              <span className="text-white/80 text-xs">#{j + 1}</span>
+                            </label>
+                          )
+                        })}
+                        {checks === 0 && <span className="text-white/50 text-xs">用意数が 0 のためチェックなし</span>}
+                      </div>
+                    ) : (
+                      <span className="text-white/50 text-xs">保存後にチェック可能</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-right">
+                    <button
+                      className="rounded-md px-2 py-1 text-rose-200 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-300/70"
+                      onClick={() => removeRow(i)}
+                      title="この行を削除"
+                    >
+                      削除
+                    </button>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* 操作ボタン */}
+      <div className="mt-3 flex items-center gap-2">
+        <button
+          onClick={addRow}
+          className="rounded-xl px-4 py-2 text-sm font-semibold text-white bg-white/5 hover:bg-white/10 border border-white/40 ring-1 ring-white/20"
+        >
+          行を追加
+        </button>
+        <button
+          onClick={saveAll}
+          disabled={loading}
+          className="rounded-xl bg-indigo-600 text-white px-4 py-2 text-sm font-extrabold hover:bg-indigo-500 disabled:opacity-60 border border-white/40 ring-1 ring-white/20 shadow-[0_0_18px_rgba(37,99,235,.45)]"
+        >
+          {loading ? '保存中…' : '保存（全置換）'}
+        </button>
+        {msg && <span className="text-white/80 text-sm">{msg}</span>}
+      </div>
+    </section>
   )
 }
