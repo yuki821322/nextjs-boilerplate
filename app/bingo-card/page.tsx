@@ -157,13 +157,9 @@ function useRoomResetWatcher(
 }
 
 function performLocalCardReset(userKey: string) {
-  localStorage.setItem(`bingo-maxcards-v2-${userKey}`, '1')
-  for (let i = 0; i < 3; i++) {
-    localStorage.removeItem(`bingo-card-${userKey}-${i}`)
-    localStorage.removeItem(`bingo-marks-${userKey}-${i}`)
-  }
   window.dispatchEvent(new CustomEvent('kdg:bingo:roomreset', { detail: { userKey } }))
 }
+
 
 // ========= visual helpers =========
 function TiltCard({ children }: { children: React.ReactNode }) {
@@ -189,7 +185,7 @@ function UserBar(
   { displayName, onLogout, cardCount }: { displayName: string; onLogout: () => void; cardCount: number } & { picture?: string }
 ) {
   return (
-    <div className="mb-3 flex items-center justify-between rounded-xl border border-white/30 bg-black/30 px-4 py-2 backdrop-blur-sm shadow-[0_2px_12px_rgba(255,255,255,0.08)]">
+    <div className="mb-3 flex items-center justify-between rounded-xl border border-white/30 bg-black/30 px-5 py-2 backdrop-blur-sm shadow-[0_2px_10px_rgba(255,255,255,0.08)]">
       {/* 左側：ユーザー名＋カード数 */}
       <div className="flex items-center gap-3">
         <div className="font-semibold text-white/95 text-base tracking-wide drop-shadow-[0_1px_2px_rgba(255,255,255,0.2)]">
@@ -483,9 +479,9 @@ function BingoCardPageInner() {
 
   // room-reset監視→ローカル初期化（枚数=1 & 新カード）
   useRoomResetWatcher(roomId, uid, () => {
-    performLocalCardReset(uid)
-    setMaxCards(1)
+  performLocalCardReset(uid)
   }, 4000)
+
 
   const onLogout = () => {
     // Auth0 nextjs の標準ルートを想定。
