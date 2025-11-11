@@ -115,7 +115,7 @@ function useOfficialDraws(roomId: string) {
   return new Set(draws)
 }
 
-// ========= reset watcher（追加） =========
+// ========= reset watcher =========
 function useRoomResetWatcher(
   roomId: string,
   userKey: string,
@@ -139,7 +139,7 @@ function useRoomResetWatcher(
         const serverVer: number = Number(data?.resetVersion || 0) || 0
         const localVer = readLocal()
         if (localVer === 0) {
-          writeLocal(serverVer) // 初回は保持のみ
+          writeLocal(serverVer)
           return
         }
         if (serverVer > localVer) {
@@ -156,7 +156,6 @@ function useRoomResetWatcher(
   }, [roomId, userKey, onRemoteReset, intervalMs])
 }
 
-// 参加者カードのローカルストレージを初期化（枚数=1、全カードクリア、カード0は新規生成イベントで指示）
 function performLocalCardReset(userKey: string) {
   localStorage.setItem(`bingo-maxcards-v2-${userKey}`, '1')
   for (let i = 0; i < 3; i++) {
@@ -184,6 +183,26 @@ function countBingosBy(card: CardCell[][], isFilled: (r: number, c: number) => b
   if ([0, 1, 2, 3, 4].every(i => isFilled(i, 4 - i))) c++
   return c
 }
+
+// ========= user bar（追加） =========
+function UserBar(
+  { displayName, onLogout }: { displayName: string; onLogout: () => void } & { picture?: string }
+) {
+  return (
+    <div className="mb-3 flex items-center justify-between rounded-xl border border-white/35 bg-white/10 px-4 py-2 ring-1 ring-white/10">
+      <div className="font-semibold text-white text-base tracking-wide">
+        {displayName}
+      </div>
+      <button
+        onClick={onLogout}
+        className="rounded-lg border border-white/40 bg-white/10 px-3 py-1.5 text-sm font-semibold text-white hover:bg-white/15 active:scale-[0.98]"
+      >
+        ログアウト
+      </button>
+    </div>
+  )
+}
+
 
 // ========= board =========
 function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
@@ -236,7 +255,7 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
         roomId,
         userId,
         displayName,
-        nickname: displayName, // サーバがnickname想定でも拾えるよう両方送る
+        nickname: displayName,
         cardIndex: index,
         bingoCount,
       }
@@ -445,14 +464,23 @@ function BingoCardPageInner() {
 
   const uid: string = user?.auth0Sub ?? user?.sub ?? user?.id ?? user?.email ?? 'guest'
   const displayName: string = user?.nickname ?? user?.name ?? user?.email ?? 'Guest'
+  const picture: string | undefined = user?.picture ?? undefined
 
   const { maxCards, setMaxCards } = useMaxCards(uid, 1)
 
-  // 追加：リセット監視→ローカル初期化（枚数=1 & 新カード）
+  // room-reset監視→ローカル初期化（枚数=1 & 新カード）
   useRoomResetWatcher(roomId, uid, () => {
     performLocalCardReset(uid)
     setMaxCards(1)
   }, 4000)
+
+  const onLogout = () => {
+    // Auth0 nextjs の標準ルートを想定。
+    // 必要なら /api/logout 等に変えてOK。returnToは現在のサイトトップなど任意に。
+    const origin = typeof window !== 'undefined' ? window.location.origin : ''
+    const returnTo = `${origin}/`
+    window.location.href = `/api/auth/logout?returnTo=${encodeURIComponent(returnTo)}`
+  }
 
   if (loading)
     return (
@@ -465,6 +493,9 @@ function BingoCardPageInner() {
   return (
     <div className="fixed inset-0 h-[100svh] overflow-hidden overflow-x-hidden bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
       <main className="relative mx-auto h-full max-w-screen-md px-3 py-3 flex flex-col justify-start max-[360px]:overflow-y-auto max-[360px]:overscroll-contain">
+        {/* 追加：ユーザー情報バー（ニックネーム表示＆ログアウト） */}
+        <UserBar displayName={displayName} picture={picture} onLogout={onLogout} />
+
         {/* 横スライダー（スナップ） */}
         <div className="-mx-3 pb-2">
           <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory px-3 no-scrollbar">
