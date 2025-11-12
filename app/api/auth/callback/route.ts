@@ -67,7 +67,6 @@ export async function GET(request: NextRequest) {
     const user = await ui.json()
 
     const sub: string = user.sub
-    const email: string | undefined = user.email
     if (!sub) {
       return NextResponse.redirect(new URL('/?error=missing_sub', ORIGIN))
     }
@@ -75,10 +74,9 @@ export async function GET(request: NextRequest) {
     // 3) DB 同期
     const dbUser = await prisma.user.upsert({
       where: { auth0Sub: sub },
-      update: { ...(email ? { email } : {}) },
+      update: { ...(user.name ? { name: user.name } : {}) },
       create: {
         auth0Sub: sub,
-        email: email ?? null,
         name: user.name ?? null,
         picture: user.picture ?? null,
       },
