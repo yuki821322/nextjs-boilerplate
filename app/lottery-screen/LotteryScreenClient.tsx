@@ -41,19 +41,6 @@ export default function LotteryScreenClient({ roomId }: { roomId: string }) {
 
   useEffect(() => { fetchHistory() }, [roomId])
 
-  // D=抽選 / Shift+D=再取得 / R=リセット / F=フルスクリーン
-  useEffect(() => {
-    const onKey = (ev: KeyboardEvent) => {
-      const k = ev.key.toLowerCase()
-      if (k === 'd' && !ev.shiftKey) { ev.preventDefault(); handleDraw() }
-      else if (k === 'd' && ev.shiftKey) { ev.preventDefault(); fetchHistory() }
-      else if (k === 'r') { ev.preventDefault(); handleReset() }
-      else if (k === 'f') { ev.preventDefault(); toggleFullscreen() }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [roomId, loading, remainingCount])
-
   // フルスクリーン状態同期
   useEffect(() => {
     const onChange = () => setIsFullscreen(!!document.fullscreenElement)
