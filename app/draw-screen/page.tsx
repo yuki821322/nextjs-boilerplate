@@ -60,60 +60,42 @@ export default function DrawScreen() {
     } catch {}
   }
 
-  // ===== Audio setup（DOMの<audio>を使用／new Audioは不使用） =====
+  // ===== Audio setup =====
   useEffect(() => {
-    const ding = audioRef.current
-    const bgm = bgmRef.current
-    if (!ding || !bgm) return
+    // ding
+    audioRef.current = new Audio('/sounds/ding.mp3')
+    audioRef.current.preload = 'auto'
 
-    // 初期状態
-    try {
-      bgm.volume = 0 // 安全に0スタート
-      ding.load()
-      bgm.load()
-    } catch {}
+    // bgm
+    bgmRef.current = new Audio('/sounds/sound-effects.mp3')
+    bgmRef.current.loop = true
+    bgmRef.current.preload = 'auto'
+    bgmRef.current.volume = 0
 
-    // 準備完了フラグ
-    const onDingReady = () => { readyToPlay.current = true }
-    const onBgmReady = () => { bgmReady.current = true }
-
-    ding.addEventListener('canplaythrough', onDingReady, { once: true })
-    bgm.addEventListener('canplaythrough', onBgmReady, { once: true })
-
-    // ユーザージェスチャーでアンロック
     const onUserGesture = () => {
       readyToPlay.current = true
       bgmReady.current = true
       if (isBgmOn) safePlayBgm()
     }
     window.addEventListener('click', onUserGesture, { once: true })
-
     return () => {
       window.removeEventListener('click', onUserGesture)
-      ding.removeEventListener('canplaythrough', onDingReady)
-      bgm.removeEventListener('canplaythrough', onBgmReady)
       try { bgmRef.current?.pause() } catch {}
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // ===== BGM helpers =====
-  const clamp01 = (v: number) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0))
-
   function fadeTo(target: number, ms = 800) {
-    const el = bgmRef.current
-    if (!el) return
     let raf: number | null = null
     const startAt = performance.now()
-    const startVol = clamp01(el.volume)
-    const goal = clamp01(target)
-    const diff = goal - startVol
-
-    const step = (now: number) => {
-      if (!bgmRef.current) { if (raf) cancelAnimationFrame(raf); return }
+    const startVol = bgmRef.current?.volume ?? 0
+    const diff = target - startVol
+    function step(now: number) {
+      const el = bgmRef.current
+      if (!el) { if (raf) cancelAnimationFrame(raf); return }
       const t = Math.min(1, (now - startAt) / ms)
-      const next = clamp01(startVol + diff * t)
-      bgmRef.current.volume = next
+      el.volume = startVol + diff * t
       if (t < 1) raf = requestAnimationFrame(step)
     }
     raf = requestAnimationFrame(step)
@@ -125,10 +107,7 @@ export default function DrawScreen() {
     try {
       await el.play()
       fadeTo(targetVol, 1000)
-    } catch (e) {
-      // ブロックされる場合は次のジェスチャーで再試行される
-      console.debug('[bgm play blocked]', e)
-    }
+    } catch {}
   }
 
   function toggleBgm() {
@@ -136,7 +115,7 @@ export default function DrawScreen() {
     if (!el) return
     if (isBgmOn) {
       fadeTo(0, 600)
-      setTimeout(() => { try { bgmRef.current?.pause() } catch {} }, 620)
+      setTimeout(() => { bgmRef.current?.pause() }, 620)
       setIsBgmOn(false)
     } else {
       setIsBgmOn(true)
@@ -250,12 +229,7 @@ export default function DrawScreen() {
       if (elapsed >= duration) {
         window.clearInterval(id)
         setIsRolling(false)
-        if (readyToPlay.current && audioRef.current) {
-          try {
-            audioRef.current.currentTime = 0
-            void audioRef.current.play()
-          } catch {}
-        }
+        if (readyToPlay.current) audioRef.current?.play().catch(() => {})
         onComplete?.()
         return
       }
@@ -276,8 +250,12 @@ export default function DrawScreen() {
 
   // ===== UI =====
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col overflow-hidden bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
+    <div className="fixed inset-0 z-[100] flex flex-col overflow-hidden bg-black text-white">
+
       <DiagonalWatermark />
+
+      {/* 背景フレーム（色合い強化・装飾） */}
+      <BackgroundFrame />
 
       <header className="flex w-full items-center justify-between px-4 md:px-8 py-3 border-b border-white/40 bg-black/25 ring-1 ring-white/10 backdrop-blur">
         <BrandLockup />
@@ -433,9 +411,8 @@ export default function DrawScreen() {
 
       <footer className="px-4 pb-4 text-center text-xs text-white/70 md:px-8">この画面は読み取り専用です。抽選の送出は管理画面から行ってください。</footer>
 
-      {/* audio elements（DOM基準に統一） */}
-      <audio ref={audioRef} className="hidden" src="/sounds/sound-effect.mp3" preload="auto" />
-      <audio ref={bgmRef}   className="hidden" src="/sounds/sound-effects.mp3" preload="auto" loop />
+      {/* audio elements */}
+      <audio ref={audioRef} className="hidden" />
 
       <style jsx global>{`
         @keyframes kdg-ripple-water {
@@ -468,6 +445,26 @@ function DiagonalWatermark() {
   return (
     <div className="pointer-events-none absolute left-[0vw] top-[38vh] -rotate-[11deg] select-none" aria-hidden>
       <div className="font-black text-[min(32vw,30vh)] bg-gradient-to-r from-violet-400 to-sky-300 bg-clip-text text-transparent opacity-10" style={{ filter: 'drop-shadow(0 0 25px rgba(56, 191, 248, 0.15))', letterSpacing: '0.03em' }}>KDGBINGO</div>
+    </div>
+  )
+}
+
+/* ========= 背景フレーム ========= */
+function BackgroundFrame() {
+  return (
+    <div className="pointer-events-none absolute inset-0 -z-[1]" aria-hidden>
+      {/* 内側に少し余白を取ったフレームとリング */}
+      <div className="absolute inset-3 rounded-[28px] border border-white/30 ring-1 ring-white/20" />
+      {/* 色味のグラデーションヴェール（軽く） */}
+      <div
+        className="absolute inset-0 opacity-50"
+        style={{
+          background:
+            'radial-gradient(60% 40% at 50% 0%, rgba(56,189,248,.09), transparent 60%),\
+             radial-gradient(40% 60% at 0% 100%, rgba(168,85,247,.08), transparent 60%),\
+             radial-gradient(40% 60% at 100% 100%, rgba(59,130,246,.08), transparent 60%)',
+        }}
+      />
     </div>
   )
 }
@@ -513,12 +510,42 @@ function NumberReveal({ triggerKey, children }: { triggerKey: number; children: 
 
 function Panel({ className = '', children }: { className?: string; children: React.ReactNode }) {
   return (
-    <div className={['relative rounded-[20px] border border-white/40 bg-white/10 p-4 shadow-[0_20px_60px_-10px_rgba(0,0,0,.6)] ring-1 ring-white/10', className].join(' ')}>
-      <span aria-hidden className="pointer-events-none absolute -inset-px rounded-[20px] opacity-25 blur-[3px]" style={{ background: 'conic-gradient(from 0deg at 50% 50%, #60a5fa, transparent 35%, #a78bfa 60%, transparent 80%, #60a5fa)' }} />
+    <div
+      className={[
+        'relative rounded-[20px] border border-white/30 bg-white/5 p-4 shadow-[0_20px_60px_-10px_rgba(0,0,0,.6)] ring-1 ring-white/10 backdrop-blur-[4px]',
+        className,
+      ].join(' ')}
+    >
+      {/* 透明感を強調したプレート装飾 */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-3 rounded-[18px] border border-white/20 ring-1 ring-white/10 opacity-60"
+      />
+      {/* 淡いヴェール（極薄） */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 rounded-[20px] opacity-25"
+        style={{
+          background:
+            'radial-gradient(60% 40% at 50% 0%, rgba(56,189,248,.05), transparent 60%),\
+             radial-gradient(40% 60% at 0% 100%, rgba(168,85,247,.04), transparent 60%),\
+             radial-gradient(40% 60% at 100% 100%, rgba(59,130,246,.04), transparent 60%)',
+        }}
+      />
+      {/* 光彩エッジ（既存） */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -inset-px rounded-[20px] opacity-20 blur-[4px]"
+        style={{
+          background:
+            'conic-gradient(from 0deg at 50% 50%, #60a5fa, transparent 35%, #a78bfa 60%, transparent 80%, #60a5fa)',
+        }}
+      />
       <div className="relative">{children}</div>
     </div>
   )
 }
+
 
 function PanelTitle({ children }: { children: React.ReactNode }) {
   return (
