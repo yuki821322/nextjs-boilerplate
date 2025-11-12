@@ -148,3 +148,4 @@ export async function PATCH(req: NextRequest) {
   const remaining = prizes.reduce((s, p) => s + Math.max(0, p.total - p.awarded), 0)
   return ok({ prizes, total, remaining })
 }
+
