@@ -423,34 +423,37 @@ function CodeRedeemer({ userKey, onApplied }: { userKey: string; onApplied?: (n:
     }
   }
 
-  return (
-    <form
-      onSubmit={submit}
-      className="mx-auto mt-3 max-w-3xl rounded-2xl border border-white/40 bg-white/15 p-4 max-[360px]:p-3 text-white"
-    >
-      <div className="mb-2 flex items-center gap-3">
-        <span className="text-[15px] tracking-wide text-white/90">カード追加</span>
-        <div className="h-px flex-1 bg-white/40" />
-      </div>
+    return (
+      <form
+        onSubmit={submit}
+        className="relative mx-auto mt-3 max-w-[min(94vw,660px)] rounded-[28px] border border-white/30 ring-1 ring-white/20 bg-white/5 backdrop-blur-md p-4 text-white shadow-[0_0_8px_rgba(255,255,255,.04)] max-[360px]:p-3 transition-all"
+      >
+          <div className="mb-3 flex items-center gap-3">
+            <span className="text-[15px] font-semibold tracking-wide text-white/90">
+              カード追加
+            </span>
+            <div className="h-px flex-1 bg-white/25" />
+          </div>
 
-      <div className="flex gap-3 max-[360px]:flex-col">
-        <input
-          value={code}
-          onChange={e => setCode(norm(e.target.value))}
-          className="w-full rounded-xl border border-white/40 bg-black/40 px-3 py-2.5 text-white placeholder-white/50 outline-none ring-0 focus:border-sky-400/80 max-[360px]:text-[14px] max-[360px]:py-2"
-          placeholder="コードを入力"
-        />
-        <button
-          disabled={!isValid}
-          className="whitespace-nowrap rounded-xl bg-sky-600 px-4 py-2.5 font-semibold text-white shadow-[0_0_18px_rgba(37,99,235,.6)] hover:opacity-95 disabled:opacity-50 max-[360px]:w-full max-[360px]:py-2 max-[360px]:text-[14px]"
-        >
-          適用
-        </button>
-      </div>
 
-      {msg && <p className="mt-2 text-sm text-emerald-300">{msg}</p>}
-    </form>
-  )
+        <div className="flex gap-3 max-[360px]:flex-col">
+          <input
+            value={code}
+            onChange={e => setCode(norm(e.target.value))}
+            className="w-full rounded-xl border border-white/30 bg-white/10 backdrop-blur-sm px-3 py-2.5 text-white placeholder-white/50 outline-none focus:border-sky-400/70 focus:ring-1 focus:ring-sky-400/30 focus:shadow-[0_0_10px_rgba(56,189,248,.25)] transition-all max-[360px]:text-[14px] max-[360px]:py-2"
+            placeholder="コードを入力"
+          />
+          <button
+            disabled={!isValid}
+            className="whitespace-nowrap rounded-xl bg-gradient-to-r from-sky-500/80 to-indigo-500/80 px-4 py-2.5 font-semibold text-white shadow-[0_0_16px_rgba(56,189,248,.25)] hover:opacity-95 active:scale-[0.98] disabled:opacity-40 transition-all max-[360px]:w-full max-[360px]:py-2 max-[360px]:text-[14px]"
+          >
+            適用
+          </button>
+        </div>
+
+        {msg && <p className="mt-2 text-sm text-emerald-300/90 drop-shadow-[0_0_4px_rgba(52,211,153,.3)]">{msg}</p>}
+      </form>
+    )
 }
 
 // ========= main page =========
