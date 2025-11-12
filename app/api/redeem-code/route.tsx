@@ -33,7 +33,10 @@ export async function POST(req: NextRequest) {
     await prisma.user.upsert({
       where: { id: userKey },
       update: {},
-      create: { id: userKey },
+      create: {
+        id: userKey,
+        auth0Sub: `local|${userKey}`, 
+      },
       select: { id: true },
     })
 
