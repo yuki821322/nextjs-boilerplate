@@ -26,14 +26,11 @@ model User {
   updatedAt      DateTime      @updatedAt
   identities     Identity[]
   claims         BingoClaim[]
+  codeRedemptions CodeRedemption[]
   @@schema("public")
 }
 
 
-
-// ログイン手段（IdP）を表す。Auth0 の sub をここに格納
-// provider: "google-oauth2" / "auth0" / "apple" など
-// providerSub: Auth0の user_id（例: "google-oauth2|1234567890"）
 model Identity {
   id           String   @id @default(uuid())
   provider     String
@@ -132,5 +129,17 @@ model Prize {
 
   @@index([roomId, sortOrder])
   @@map("prizes")
+  @@schema("public")
+}
+
+model CodeRedemption {
+  id        String   @id @default(uuid())
+  userId    String
+  codeType  String   // "A" or "B"
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, codeType]) 
   @@schema("public")
 }
