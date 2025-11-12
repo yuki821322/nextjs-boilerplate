@@ -398,63 +398,88 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
 function CodeRedeemer({ userKey, onApplied }: { userKey: string; onApplied?: (n: number) => void }) {
   const [code, setCode] = useState('')
   const [msg, setMsg] = useState('')
-  const norm = (v: string) => v.replace(/\s+/g, '').toUpperCase().replace(/[^A-Z0-9-]/g, '')
-  const isValid = /^ADD[12]-[A-Z0-9]{4,12}$/.test(code)
-  const expectedAdd = code.startsWith('ADD2-') ? 2 : code.startsWith('ADD1-') ? 1 : 0
+  const [loading, setLoading] = useState(false)
+
+  const norm = (v: string) => v.replace(/\s+/g, '').toUpperCase()
+  const isValid = code.trim().length > 0
+
+  // 🕒 メッセージを3秒で自動クリア
+  useEffect(() => {
+    if (!msg) return
+    const timer = setTimeout(() => setMsg(''), 3000)
+    return () => clearTimeout(timer)
+  }, [msg])
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!isValid) return
+    if (!isValid || loading) return
+    setMsg('')
+    setLoading(true)
     try {
       const res = await fetch('/api/redeem-code', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code }),
+        body: JSON.stringify({ code: norm(code), userKey }),
       })
-      const data = res.ok ? await res.json() : {}
-      const added = Number.isFinite(Number((data as any)?.added)) ? Number((data as any).added) : expectedAdd
+
+      const data = await res.json().catch(() => ({} as any))
+      if (!res.ok) {
+        if (data?.error === 'invalid_code') setMsg('無効なコードです')
+        else if (data?.error === 'already_redeemed_this_code') setMsg('このコードは既に使用済みです')
+        else setMsg('エラーが発生しました')
+        return
+      }
+
+      const added = Number.isFinite(Number(data?.added)) ? Number(data.added) : 1
       const cur = Number(localStorage.getItem(`bingo-maxcards-v2-${userKey}`) || 1)
       const newMax = Math.min(3, cur + added)
       localStorage.setItem(`bingo-maxcards-v2-${userKey}`, String(newMax))
       onApplied?.(newMax)
       setCode('')
+      setMsg('コードを適用しました')
     } catch {
-      setMsg('認証エラー')
+      setMsg('通信エラー')
+    } finally {
+      setLoading(false)
     }
   }
 
-    return (
-      <form
-        onSubmit={submit}
-        className="relative mx-auto mt-3 max-w-[min(94vw,660px)] rounded-[28px] border border-white/30 ring-1 ring-white/20 bg-white/5 backdrop-blur-md p-4 text-white shadow-[0_0_8px_rgba(255,255,255,.04)] max-[360px]:p-3 transition-all"
-      >
-          <div className="mb-3 flex items-center gap-3">
-            <span className="text-[15px] font-semibold tracking-wide text-white/90">
-              カード追加
-            </span>
-            <div className="h-px flex-1 bg-white/25" />
-          </div>
+  return (
+    <form
+      onSubmit={submit}
+      className="relative mx-auto mt-3 max-w-[min(94vw,660px)] rounded-[28px] border border-white/30 ring-1 ring-white/20 bg-white/5 backdrop-blur-md p-4 text-white shadow-[0_0_8px_rgba(255,255,255,.04)] max-[360px]:p-3 transition-all"
+    >
+      <div className="mb-3 flex items-center gap-3">
+        <span className="text-[15px] font-semibold tracking-wide text-white/90">カード追加</span>
+        <div className="h-px flex-1 bg-white/25" />
+      </div>
 
+      <div className="flex gap-3 max-[360px]:flex-col">
+        <input
+          value={code}
+          onChange={e => setCode(norm(e.target.value))}
+          className="w-full rounded-xl border border-white/30 bg-white/10 backdrop-blur-sm px-3 py-2.5 text-white placeholder-white/50 outline-none focus:border-sky-400/70 focus:ring-1 focus:ring-sky-400/30 focus:shadow-[0_0_10px_rgba(56,189,248,.25)] transition-all max-[360px]:text-[14px] max-[360px]:py-2"
+          placeholder="コードを入力"
+          inputMode="text"
+          autoComplete="off"
+        />
+        <button
+          disabled={!isValid || loading}
+          className="whitespace-nowrap rounded-xl bg-gradient-to-r from-sky-500/80 to-indigo-500/80 px-4 py-2.5 font-semibold text-white shadow-[0_0_16px_rgba(56,189,248,.25)] hover:opacity-95 active:scale-[0.98] disabled:opacity-40 transition-all max-[360px]:w-full max-[360px]:py-2 max-[360px]:text-[14px]"
+        >
+          {loading ? '適用中…' : '適用'}
+        </button>
+      </div>
 
-        <div className="flex gap-3 max-[360px]:flex-col">
-          <input
-            value={code}
-            onChange={e => setCode(norm(e.target.value))}
-            className="w-full rounded-xl border border-white/30 bg-white/10 backdrop-blur-sm px-3 py-2.5 text-white placeholder-white/50 outline-none focus:border-sky-400/70 focus:ring-1 focus:ring-sky-400/30 focus:shadow-[0_0_10px_rgba(56,189,248,.25)] transition-all max-[360px]:text-[14px] max-[360px]:py-2"
-            placeholder="コードを入力"
-          />
-          <button
-            disabled={!isValid}
-            className="whitespace-nowrap rounded-xl bg-gradient-to-r from-sky-500/80 to-indigo-500/80 px-4 py-2.5 font-semibold text-white shadow-[0_0_16px_rgba(56,189,248,.25)] hover:opacity-95 active:scale-[0.98] disabled:opacity-40 transition-all max-[360px]:w-full max-[360px]:py-2 max-[360px]:text-[14px]"
-          >
-            適用
-          </button>
-        </div>
-
-        {msg && <p className="mt-2 text-sm text-emerald-300/90 drop-shadow-[0_0_4px_rgba(52,211,153,.3)]">{msg}</p>}
-      </form>
-    )
+      {msg && (
+        <p className="mt-2 text-sm text-emerald-300/90 drop-shadow-[0_0_4px_rgba(52,211,153,.3)]">
+          {msg}
+        </p>
+      )}
+    </form>
+  )
 }
+
 
 // ========= main page =========
 function BingoCardPageInner() {
