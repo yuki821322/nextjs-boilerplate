@@ -1,7 +1,7 @@
 // app/bingo-card/page.tsx
 'use client'
 
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import React, { Suspense, useEffect, useMemo, useState } from 'react'
 import LandingPage from '../lp/page'
 import { useSearchParams } from 'next/navigation'
 import Image from 'next/image'
@@ -43,8 +43,12 @@ function useMaxCards(userKey: string, primingDefault = 1) {
         setMaxCardsState(Number.isFinite(val) ? val : 1)
       }
     }
-    try { read() } catch {}
-    const onStorage = (e: StorageEvent) => { if (e.key === storageKey) read() }
+    try {
+      read()
+    } catch {}
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === storageKey) read()
+    }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
   }, [storageKey, primingDefault])
@@ -69,7 +73,9 @@ function usePersistentCard(userId: string | null, cardIndex: number) {
         const parsed: CardCell[][] = JSON.parse(saved)
         if (savedMarks) {
           const marks: boolean[][] = JSON.parse(savedMarks)
-          parsed.forEach((row, r) => row.forEach((cell, c) => (cell.marked = !!marks[r]?.[c])))
+          parsed.forEach((row, r) =>
+            row.forEach((cell, c) => (cell.marked = !!marks[r]?.[c])),
+          )
         }
         setCard(parsed)
         return
@@ -83,9 +89,16 @@ function usePersistentCard(userId: string | null, cardIndex: number) {
     try {
       localStorage.setItem(
         cardKey,
-        JSON.stringify(card.map(row => row.map(({ r, c, value }) => ({ r, c, value, marked: false })))),
+        JSON.stringify(
+          card.map(row =>
+            row.map(({ r, c, value }) => ({ r, c, value, marked: false })),
+          ),
+        ),
       )
-      localStorage.setItem(marksKey, JSON.stringify(card.map(row => row.map(cell => cell.marked))))
+      localStorage.setItem(
+        marksKey,
+        JSON.stringify(card.map(row => row.map(cell => cell.marked))),
+      )
     } catch {}
   }, [card, cardKey, marksKey])
 
@@ -103,14 +116,19 @@ function useOfficialDraws(roomId: string) {
         if (!res.ok) return
         const json = await res.json()
         if (mounted) {
-          const hist = (json.history ?? []).map((h: any) => Number(h.number)).filter(Number.isFinite)
+          const hist = (json.history ?? [])
+            .map((h: any) => Number(h.number))
+            .filter(Number.isFinite)
           setDraws(hist)
         }
       } catch {}
     }
     fetchOnce()
     const id = setInterval(fetchOnce, 8000)
-    return () => { mounted = false; clearInterval(id) }
+    return () => {
+      mounted = false
+      clearInterval(id)
+    }
   }, [roomId])
   return new Set(draws)
 }
@@ -120,7 +138,7 @@ function useRoomResetWatcher(
   roomId: string,
   userKey: string,
   onRemoteReset: () => void,
-  intervalMs = 5000
+  intervalMs = 5000,
 ) {
   const lastKey = `bingo-lastreset-${roomId}`
 
@@ -152,14 +170,16 @@ function useRoomResetWatcher(
     tick()
     timer = window.setInterval(tick, intervalMs)
 
-    return () => { alive = false; if (timer) window.clearInterval(timer) }
+    return () => {
+      alive = false
+      if (timer) window.clearInterval(timer)
+    }
   }, [roomId, userKey, onRemoteReset, intervalMs])
 }
 
 function performLocalCardReset(userKey: string) {
   window.dispatchEvent(new CustomEvent('kdg:bingo:roomreset', { detail: { userKey } }))
 }
-
 
 // ========= visual helpers =========
 function TiltCard({ children }: { children: React.ReactNode }) {
@@ -180,13 +200,14 @@ function countBingosBy(card: CardCell[][], isFilled: (r: number, c: number) => b
   return c
 }
 
-// ========= user bar（追加） =========
+// ========= user bar =========
 function UserBar(
-  { displayName, onLogout, cardCount }: { displayName: string; onLogout: () => void; cardCount: number } & { picture?: string }
+  { displayName, onLogout, cardCount }: { displayName: string; onLogout: () => void; cardCount: number } & {
+    picture?: string
+  },
 ) {
   return (
     <div className="mb-3 flex items-center justify-between rounded-xl border border-white/30 bg-black/30 px-5 py-2 backdrop-blur-sm shadow-[0_2px_10px_rgba(255,255,255,0.08)]">
-      {/* 左側：ユーザー名＋カード数 */}
       <div className="flex items-center gap-3">
         <div className="font-semibold text-white/95 text-base tracking-wide drop-shadow-[0_1px_2px_rgba(255,255,255,0.2)]">
           {displayName}
@@ -199,20 +220,15 @@ function UserBar(
         </span>
       </div>
 
-      {/* 右側：ログアウトボタン */}
       <button
         onClick={onLogout}
-        className="rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-sm font-semibold text-white/90 hover:bg-white/15 active:scale-[0.98] transition"
+        className="rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-sm font-semibold text-white/90 hover:bg白/15 active:scale-[0.98] transition"
       >
         ログアウト
       </button>
     </div>
   )
 }
-
-
-
-
 
 // ========= board =========
 function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
@@ -223,7 +239,6 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
   const [claimed, setClaimed] = useState(false)
   const [claimMsg, setClaimMsg] = useState<string | null>(null)
 
-  // 追加：リセットイベントで自カードを再生成
   useEffect(() => {
     const handler = (e: Event) => {
       const ce = e as CustomEvent<{ userKey: string }>
@@ -255,7 +270,6 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
   }, [card])
   const isBingo = bingoCount > 0
 
-  // BINGO申告：POST → 失敗時 GET フォールバック
   const sendBingoClaim = async () => {
     if (claiming || claimed || !isBingo) return
     setClaiming(true)
@@ -306,6 +320,7 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
     <section className="mt-2 mb-5">
       <div className="flex justify-center">
         <TiltCard>
+          {/* 横幅を画面内に収める */}
           <div className="relative w-full max-w-[min(94vw,660px)] aspect-[1/1.25] p-4 sm:p-5 max-[360px]:aspect-[1/1.1] max-[360px]:p-3">
             <div className="absolute inset-3 rounded-[28px] border border-white/30 ring-1 ring-white/20" />
             <div className="mt-1 mb-2 text-center tracking-[0.06em]">
@@ -403,7 +418,6 @@ function CodeRedeemer({ userKey, onApplied }: { userKey: string; onApplied?: (n:
   const norm = (v: string) => v.replace(/\s+/g, '').toUpperCase()
   const isValid = code.trim().length > 0
 
-  // 🕒 メッセージを3秒で自動クリア
   useEffect(() => {
     if (!msg) return
     const timer = setTimeout(() => setMsg(''), 3000)
@@ -450,7 +464,7 @@ function CodeRedeemer({ userKey, onApplied }: { userKey: string; onApplied?: (n:
       className="relative mx-auto mt-3 max-w-[min(94vw,660px)] rounded-[28px] border border-white/30 ring-1 ring-white/20 bg-white/5 backdrop-blur-md p-4 text-white shadow-[0_0_8px_rgba(255,255,255,.04)] max-[360px]:p-3 transition-all"
     >
       <div className="mb-3 flex items-center gap-3">
-        <span className="text-[15px] font-semibold tracking-wide text-white/90">カード追加</span>
+        <span className="text-[15px] font-semibold tracking-wide text白/90">カード追加</span>
         <div className="h-px flex-1 bg-white/25" />
       </div>
 
@@ -458,7 +472,7 @@ function CodeRedeemer({ userKey, onApplied }: { userKey: string; onApplied?: (n:
         <input
           value={code}
           onChange={e => setCode(norm(e.target.value))}
-          className="w-full rounded-xl border border-white/30 bg-white/10 backdrop-blur-sm px-3 py-2.5 text-white placeholder-white/50 outline-none focus:border-sky-400/70 focus:ring-1 focus:ring-sky-400/30 focus:shadow-[0_0_10px_rgba(56,189,248,.25)] transition-all max-[360px]:text-[14px] max-[360px]:py-2"
+          className="w-full rounded-xl border border白/30 bg-white/10 backdrop-blur-sm px-3 py-2.5 text-white placeholder-white/50 outline-none focus:border-sky-400/70 focus:ring-1 focus:ring-sky-400/30 focus:shadow-[0_0_10px_rgba(56,189,248,.25)] transition-all max-[360px]:text-[14px] max-[360px]:py-2"
           placeholder="コードを入力"
           inputMode="text"
           autoComplete="off"
@@ -479,7 +493,6 @@ function CodeRedeemer({ userKey, onApplied }: { userKey: string; onApplied?: (n:
     </form>
   )
 }
-
 
 // ========= main page =========
 function BingoCardPageInner() {
@@ -505,15 +518,11 @@ function BingoCardPageInner() {
 
   const { maxCards, setMaxCards } = useMaxCards(uid, 1)
 
-  // room-reset監視→ローカル初期化（枚数=1 & 新カード）
   useRoomResetWatcher(roomId, uid, () => {
-  performLocalCardReset(uid)
+    performLocalCardReset(uid)
   }, 4000)
 
-
   const onLogout = () => {
-    // Auth0 nextjs の標準ルートを想定。
-    // 必要なら /api/logout 等に変えてOK。returnToは現在のサイトトップなど任意に。
     const origin = typeof window !== 'undefined' ? window.location.origin : ''
     const returnTo = `${origin}/`
     window.location.href = `/api/auth/logout?returnTo=${encodeURIComponent(returnTo)}`
@@ -528,14 +537,11 @@ function BingoCardPageInner() {
   if (!user) return <LandingPage />
 
   return (
-    <div className="fixed inset-0 h-[100svh] overflow-hidden overflow-x-hidden bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
-      <main className="relative mx-auto h-full max-w-screen-md px-3 py-3 flex flex-col justify-start max-[360px]:overflow-y-auto max-[360px]:overscroll-contain">
-        {/* 追加：ユーザー情報バー（ニックネーム表示＆ログアウト） */}
-
+    <div className="min-h-screen w-full overflow-x-hidden bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
+      <main className="relative mx-auto max-w-screen-md px-3 py-3 flex flex-col justify-start">
         <UserBar displayName={displayName} picture={picture} onLogout={onLogout} cardCount={maxCards} />
 
-
-        {/* 横スライダー（スナップ） */}
+        {/* 横スライダー（カード切り替え） */}
         <div className="-mx-3 pb-2">
           <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory px-3 no-scrollbar">
             {Array.from({ length: maxCards }).map((_, i) => (
@@ -548,7 +554,6 @@ function BingoCardPageInner() {
 
         <CodeRedeemer userKey={uid} onApplied={n => setMaxCards(n)} />
 
-        {/* インジケータ（任意） */}
         <div className="mt-2 flex justify-center gap-1">
           {Array.from({ length: maxCards }).map((_, i) => (
             <span key={i} className="h-1.5 w-1.5 rounded-full bg-white/40" />
