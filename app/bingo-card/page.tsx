@@ -328,7 +328,7 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
               {['B', 'I', 'N', 'G', 'O'].map(h => (
                 <div
                   key={h}
-                  className="rounded-xl border border-white/40 bg-[#1c2130] px-2 py-1.5 text-center text-[clamp(12px,3.8vw,17px)] font-extrabold text-white shadow-inner"
+                  className="rounded-xl border border-white/40 bg-[#1c2130] px-2 py-1.5 text-center text-[clamp(12px,3.8vw,17px)] font-extrabold text白 shadow-inner"
                 >
                   {h}
                 </div>
@@ -507,13 +507,11 @@ function BingoCardPageInner() {
 
   // room-reset監視→ローカル初期化（枚数=1 & 新カード）
   useRoomResetWatcher(roomId, uid, () => {
-  performLocalCardReset(uid)
+    performLocalCardReset(uid)
   }, 4000)
 
 
   const onLogout = () => {
-    // Auth0 nextjs の標準ルートを想定。
-    // 必要なら /api/logout 等に変えてOK。returnToは現在のサイトトップなど任意に。
     const origin = typeof window !== 'undefined' ? window.location.origin : ''
     const returnTo = `${origin}/`
     window.location.href = `/api/auth/logout?returnTo=${encodeURIComponent(returnTo)}`
@@ -529,11 +527,15 @@ function BingoCardPageInner() {
 
   return (
     <div className="fixed inset-0 h-[100svh] overflow-hidden overflow-x-hidden bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
-      <main className="relative mx-auto h-full max-w-screen-md px-3 py-3 flex flex-col justify-start max-[360px]:overflow-y-auto max-[360px]:overscroll-contain">
-        {/* 追加：ユーザー情報バー（ニックネーム表示＆ログアウト） */}
-
+      <main
+        className="
+          relative mx-auto h-full max-w-screen-md px-3 py-3
+          flex flex-col justify-start
+          overflow-y-auto overscroll-contain
+        "
+      >
+        {/* ユーザー情報バー */}
         <UserBar displayName={displayName} picture={picture} onLogout={onLogout} cardCount={maxCards} />
-
 
         {/* 横スライダー（スナップ） */}
         <div className="-mx-3 pb-2">
@@ -548,7 +550,7 @@ function BingoCardPageInner() {
 
         <CodeRedeemer userKey={uid} onApplied={n => setMaxCards(n)} />
 
-        {/* インジケータ（任意） */}
+        {/* インジケータ */}
         <div className="mt-2 flex justify-center gap-1">
           {Array.from({ length: maxCards }).map((_, i) => (
             <span key={i} className="h-1.5 w-1.5 rounded-full bg-white/40" />
