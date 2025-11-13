@@ -1,4 +1,4 @@
-// app/draw-screen/page.tsx
+/// app/draw-screen/page.tsx
 'use client'
 
 import React, { useEffect, useRef, useState } from 'react'
@@ -15,6 +15,10 @@ const ALL_COLS = [
   { key: 'G' as const, range: [46, 60] as const },
   { key: 'O' as const, range: [61, 75] as const },
 ]
+
+// ★ 効果音の長さに合わせた演出時間
+const ROLL_DURATION_MS = 800
+const ROLL_TICK_MS = 60
 
 export default function DrawScreen() {
   // ===== Query =====
@@ -36,7 +40,7 @@ export default function DrawScreen() {
 
   const [displayKey, setDisplayKey] = useState(0)
 
-  // 効果音（番号確定）
+  // 効果音（演出用）
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const readyToPlay = useRef(false)
 
@@ -50,6 +54,9 @@ export default function DrawScreen() {
   const rollingRef = useRef(false)
   const initializedRef = useRef(false)
 
+  // （念のため）1 演出中に複数回 play されないためのフラグ
+  const effectPlayedRef = useRef(false)
+
   // ===== Fullscreen =====
   const enterFullscreen = async () => {
     try {
@@ -62,9 +69,10 @@ export default function DrawScreen() {
 
   // ===== Audio setup =====
   useEffect(() => {
-    // ding
-    audioRef.current = new Audio('/sounds/ding.mp3')
+    // 抽選演出の効果音
+    audioRef.current = new Audio('/sounds/sound.mp3')
     audioRef.current.preload = 'auto'
+    audioRef.current.volume = 1.0
 
     // bgm
     bgmRef.current = new Audio('/sounds/sound-effects.mp3')
@@ -217,32 +225,49 @@ export default function DrawScreen() {
   }
 
   // ===== Rolling（演出） =====
-  const startRolling = (finalNum: number, onComplete?: () => void) => {
-    setIsRolling(true)
-    const start = Date.now()
-    const duration = 1200
-    const tick = 60
-    const drawnSet = new Set(serverNumbers)
+  // ===== Rolling（演出） =====
+    const startRolling = (finalNum: number, onComplete?: () => void) => {
+      setIsRolling(true)
 
-    const id = window.setInterval(() => {
-      const elapsed = Date.now() - start
-      if (elapsed >= duration) {
-        window.clearInterval(id)
-        setIsRolling(false)
-        if (readyToPlay.current) audioRef.current?.play().catch(() => {})
-        onComplete?.()
-        return
-      }
-      let r = randInt(1, 75)
-      if (Math.random() < 0.6) {
-        for (let i = 0; i < 10; i++) {
-          const c = randInt(1, 75)
-          if (!drawnSet.has(c)) { r = c; break }
+      // ★ 抽選演出の「開始タイミング」で 1 回だけ sound.mp3 を再生
+      if (!effectPlayedRef.current && readyToPlay.current) {
+        const el = audioRef.current
+        if (el) {
+          el.currentTime = 0
+          el.play().catch(() => {})
         }
+        effectPlayedRef.current = true
       }
-      setDisplayNumber(r)
-    }, tick)
-  }
+
+      const start = Date.now()
+      const duration = 3000  // ★ ここを 1200 → 800
+      const tick = 60
+      const drawnSet = new Set(serverNumbers)
+
+      const id = window.setInterval(() => {
+        const elapsed = Date.now() - start
+        if (elapsed >= duration) {
+          window.clearInterval(id)
+          setIsRolling(false)
+
+          // 次の抽選でまた 1 回だけ鳴るようにリセット
+          effectPlayedRef.current = false
+
+          onComplete?.()
+          return
+        }
+
+        let r = randInt(1, 75)
+        if (Math.random() < 0.6) {
+          for (let i = 0; i < 10; i++) {
+            const c = randInt(1, 75)
+            if (!drawnSet.has(c)) { r = c; break }
+          }
+        }
+        setDisplayNumber(r)
+      }, tick)
+    }
+
 
   // ===== Utils =====
   const letterOf = (n: number): BingoLetter => (n <= 15 ? 'B' : n <= 30 ? 'I' : n <= 45 ? 'N' : n <= 60 ? 'G' : 'O')
@@ -306,7 +331,7 @@ export default function DrawScreen() {
                 </div>
               </NumberReveal>
             ) : (
-              <div className="text-xl md:text-2xl text-white/70">まだ番号は出ていません</div>
+              <div className="text-xl md:text-2xl text白/70">まだ番号は出ていません</div>
             )}
           </Panel>
         </div>
@@ -337,7 +362,7 @@ export default function DrawScreen() {
                             <span className="text-sm md:text-base tabular-nums text-white/80">{p.awarded} / {p.total}</span>
                           </div>
                         </div>
-                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
+                        <div className="mt-2 h-2 overflow-hidden rounded-full bg白/10">
                           <div className="h-full bg-emerald-500" style={{ width: `${pct}%`, boxShadow: '0 0 14px rgba(16,185,129,.45)' }} aria-hidden />
                         </div>
                       </li>
@@ -370,7 +395,7 @@ export default function DrawScreen() {
                 return (
                   <li
                     key={`${n}:${i}`}
-                    className={['flex items-center justify-center rounded-lg border bg-white/10 px-4', 'h-[56px] md:h-[64px]', 'overflow-hidden select-none transition-all duration-300 ease-out', active ? 'border-sky-400/80 bg-sky-400/20 shadow-[0_0_20px_rgba(56,189,248,.35)] scale-[1.01]' : 'border-white/40 opacity-85'].join(' ')}
+                    className={['flex items-center justify-center rounded-lg border bg-white/10 px-4', 'h-[56px] md:h-[64px]', 'overflow-hidden select-none transition-all duration-300 ease-out', active ? 'border-sky-400/80 bg-sky-400/20 shadow-[0_0_20px_rgba(56,189,248,.35)] scale-[1.01]' : 'border白/40 opacity-85'].join(' ')}
                     title={label}
                   >
                     <span className="tabular-nums font-extrabold text-white tracking-wide drop-shadow-sm" style={{ fontSize: 'clamp(20px, 3.2vw, 40px)', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', letterSpacing: '0.05em' }}>{label}</span>
@@ -421,13 +446,27 @@ export default function DrawScreen() {
           55%  { opacity: .22; }
           100% { transform: translate(-50%, -50%) scale(5.6); opacity: 0; filter: blur(3px); }
         }
+
+        /* ★ 前半ゆっくり → 後半で一気に収束 */
         @keyframes kdg-number-reveal-kf {
           0%   { opacity: 0; transform: translateY(4px) scale(0.94); filter: blur(10px); }
-          60%  { opacity: 1; }
+
+          /* ★ 前半を長めに → 溜めの時間を増やす */
+          40%  { opacity: 0.5; transform: translateY(2px) scale(0.97); filter: blur(6px); }
+
+          /* ★ 中盤で一気に明瞭に */
+          80%  { opacity: 1; transform: translateY(0) scale(1); filter: blur(1px); }
+
           100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
         }
-        .kdg-number-reveal { animation: kdg-number-reveal-kf 700ms cubic-bezier(.2,.7,.2,1) forwards; will-change: transform, opacity, filter; }
+
+        .kdg-number-reveal {
+          animation: kdg-number-reveal-kf 800ms cubic-bezier(.2,.7,.2,1) forwards;
+          will-change: transform, opacity, filter;
+        }
       `}</style>
+
+
     </div>
   )
 }
@@ -436,7 +475,7 @@ function BrandLockup() {
   return (
     <div className="flex items-center gap-2 select-none">
       <img src="/kdg.svg" alt="KDG" className="h-[26px] w-[26px] object-contain" draggable={false} />
-      <div className="font-black tracking-[0.18em] bg-gradient-to-r from-white via-sky-200 to-white bg-clip-text text-transparent drop-shadow-[0_0_16px_rgba(56,189,248,.35)] text-[clamp(16px,2.6vw,22px)]" style={{ textShadow: '0 0 14px rgba(56,189,248,.4), 0 0 1px rgba(255,255,255,.8)' }}>BINGO</div>
+      <div className="font-black tracking-[0.18em] bg-gradient-to-r from白 via-sky-200 to-white bg-clip-text text-transparent drop-shadow-[0_0_16px_rgba(56,189,248,.35)] text-[clamp(16px,2.6vw,22px)]" style={{ textShadow: '0 0 14px rgba(56,189,248,.4), 0 0 1px rgba(255,255,255,.8)' }}>BINGO</div>
     </div>
   )
 }
@@ -545,7 +584,6 @@ function Panel({ className = '', children }: { className?: string; children: Rea
     </div>
   )
 }
-
 
 function PanelTitle({ children }: { children: React.ReactNode }) {
   return (
