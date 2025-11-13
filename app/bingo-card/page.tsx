@@ -43,12 +43,8 @@ function useMaxCards(userKey: string, primingDefault = 1) {
         setMaxCardsState(Number.isFinite(val) ? val : 1)
       }
     }
-    try {
-      read()
-    } catch {}
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === storageKey) read()
-    }
+    try { read() } catch {}
+    const onStorage = (e: StorageEvent) => { if (e.key === storageKey) read() }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
   }, [storageKey, primingDefault])
@@ -222,7 +218,7 @@ function UserBar(
 
       <button
         onClick={onLogout}
-        className="rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-sm font-semibold text-white/90 hover:bg白/15 active:scale-[0.98] transition"
+        className="rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-sm font-semibold text-white/90 hover:bg-white/15 active:scale-[0.98] transition"
       >
         ログアウト
       </button>
@@ -239,6 +235,7 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
   const [claimed, setClaimed] = useState(false)
   const [claimMsg, setClaimMsg] = useState<string | null>(null)
 
+  // リセットイベントで自分のカードを再生成
   useEffect(() => {
     const handler = (e: Event) => {
       const ce = e as CustomEvent<{ userKey: string }>
@@ -270,6 +267,7 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
   }, [card])
   const isBingo = bingoCount > 0
 
+  // BINGO申告
   const sendBingoClaim = async () => {
     if (claiming || claimed || !isBingo) return
     setClaiming(true)
@@ -320,7 +318,7 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
     <section className="mt-2 mb-5">
       <div className="flex justify-center">
         <TiltCard>
-          {/* 横幅を画面内に収める */}
+          {/* カード本体：幅は常に画面内に収まる */}
           <div className="relative w-full max-w-[min(94vw,660px)] aspect-[1/1.25] p-4 sm:p-5 max-[360px]:aspect-[1/1.1] max-[360px]:p-3">
             <div className="absolute inset-3 rounded-[28px] border border-white/30 ring-1 ring-white/20" />
             <div className="mt-1 mb-2 text-center tracking-[0.06em]">
@@ -418,6 +416,7 @@ function CodeRedeemer({ userKey, onApplied }: { userKey: string; onApplied?: (n:
   const norm = (v: string) => v.replace(/\s+/g, '').toUpperCase()
   const isValid = code.trim().length > 0
 
+  // メッセージ自動クリア
   useEffect(() => {
     if (!msg) return
     const timer = setTimeout(() => setMsg(''), 3000)
@@ -461,10 +460,10 @@ function CodeRedeemer({ userKey, onApplied }: { userKey: string; onApplied?: (n:
   return (
     <form
       onSubmit={submit}
-      className="relative mx-auto mt-3 max-w-[min(94vw,660px)] rounded-[28px] border border-white/30 ring-1 ring-white/20 bg-white/5 backdrop-blur-md p-4 text-white shadow-[0_0_8px_rgba(255,255,255,.04)] max-[360px]:p-3 transition-all"
+      className="relative mx-auto mt-3 w-full max-w-[min(94vw,660px)] rounded-[28px] border border-white/30 ring-1 ring-white/20 bg-white/5 backdrop-blur-md p-4 text-white shadow-[0_0_8px_rgba(255,255,255,.04)] max-[360px]:p-3 transition-all"
     >
       <div className="mb-3 flex items-center gap-3">
-        <span className="text-[15px] font-semibold tracking-wide text白/90">カード追加</span>
+        <span className="text-[15px] font-semibold tracking-wide text-white/90">カード追加</span>
         <div className="h-px flex-1 bg-white/25" />
       </div>
 
@@ -472,7 +471,7 @@ function CodeRedeemer({ userKey, onApplied }: { userKey: string; onApplied?: (n:
         <input
           value={code}
           onChange={e => setCode(norm(e.target.value))}
-          className="w-full rounded-xl border border白/30 bg-white/10 backdrop-blur-sm px-3 py-2.5 text-white placeholder-white/50 outline-none focus:border-sky-400/70 focus:ring-1 focus:ring-sky-400/30 focus:shadow-[0_0_10px_rgba(56,189,248,.25)] transition-all max-[360px]:text-[14px] max-[360px]:py-2"
+          className="w-full rounded-xl border border-white/30 bg-white/10 backdrop-blur-sm px-3 py-2.5 text-white placeholder-white/50 outline-none focus:border-sky-400/70 focus:ring-1 focus:ring-sky-400/30 focus:shadow-[0_0_10px_rgba(56,189,248,.25)] transition-all max-[360px]:text-[14px] max-[360px]:py-2"
           placeholder="コードを入力"
           inputMode="text"
           autoComplete="off"
@@ -518,6 +517,7 @@ function BingoCardPageInner() {
 
   const { maxCards, setMaxCards } = useMaxCards(uid, 1)
 
+  // room-reset監視→ローカル初期化
   useRoomResetWatcher(roomId, uid, () => {
     performLocalCardReset(uid)
   }, 4000)
@@ -537,8 +537,9 @@ function BingoCardPageInner() {
   if (!user) return <LandingPage />
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
-      <main className="relative mx-auto max-w-screen-md px-3 py-3 flex flex-col justify-start">
+    // ★ ここを「画面ピッタリのスクロールコンテナ」にする
+    <div className="fixed inset-0 overflow-y-auto overflow-x-hidden bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
+      <main className="relative mx-auto min-h-[100svh] max-w-screen-md px-3 py-3 flex flex-col justify-start">
         <UserBar displayName={displayName} picture={picture} onLogout={onLogout} cardCount={maxCards} />
 
         {/* 横スライダー（カード切り替え） */}
@@ -554,6 +555,7 @@ function BingoCardPageInner() {
 
         <CodeRedeemer userKey={uid} onApplied={n => setMaxCards(n)} />
 
+        {/* インジケータ */}
         <div className="mt-2 flex justify-center gap-1">
           {Array.from({ length: maxCards }).map((_, i) => (
             <span key={i} className="h-1.5 w-1.5 rounded-full bg-white/40" />
