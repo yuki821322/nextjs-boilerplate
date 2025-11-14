@@ -359,7 +359,7 @@ export default function DrawScreen() {
                             {done && (
                               <span className="hidden md:inline-block rounded-md border border-sky-300/70 bg-sky-400/15 px-2 py-0.5 text-[11px] font-semibold text-sky-100">配布済</span>
                             )}
-                            <span className="text-sm md:text-base tabular-nums text-white/80">{p.awarded} / {p.total}</span>
+                            <span className="text-sm md:text-base tabular-nums text-white/80">残り{p.awarded} / {p.total}</span>
                           </div>
                         </div>
                         <div className="mt-2 h-2 overflow-hidden rounded-full bg白/10">
@@ -377,7 +377,7 @@ export default function DrawScreen() {
               <div className="mt-3">
                 <div className="flex items-baseline justify-between text-xs md:text-sm text-white/80">
                   <span>残り / 全体: {prizeRemain} / {prizeTotal}</span>
-                  <span className="tabular-nums">進捗: {prizeTotal > 0 ? Math.round(((prizeTotal - prizeRemain) / prizeTotal) * 100) : 0}%</span>
+                  <span className="tabular-nums"> {prizeTotal > 0 ? Math.round(((prizeTotal - prizeRemain) / prizeTotal) * 100) : 0}%</span>
                 </div>
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10" aria-hidden>
                   <div className="h-full bg-emerald-500" style={{ width: prizeTotal > 0 ? `${Math.max(0, Math.min(100, ((prizeTotal - prizeRemain) / prizeTotal) * 100))}%` : '0%', boxShadow: '0 0 18px rgba(16,185,129,.45)' }} />
