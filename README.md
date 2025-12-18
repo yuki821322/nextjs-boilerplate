@@ -1,39 +1,44 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ビンゴゲーム（大会）制作実績
 
-## Getting Started
+## 概要
 
-Generate database tables
-`npx prisma migrate dev --name init`
+学校で行われた文化祭に向けて、**個人開発**で制作したオンラインビンゴゲームです。来場者がスマホやPCから同時に参加でき、運営側はリアルタイムで進行を管理できる仕組みを実装しました。実際のオフライン会場での使用を想定しつつ、オンライン配信と組み合わせた運用にも対応できる設計にしています。
 
-First, run the development server:
+## 主な特徴
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+* **リアルタイム出目管理**：公式出目を定期ポーリングし、全参加者に同期表示
+* **複数カード対応**：1〜3枚までカード追加可能（永続化）
+* **不正防止設計**：FREEマス・公式出目一致セルのみ操作可能
+* **BINGO申請フロー**：成立時に自動送信（失敗時のフォールバックあり）
+* **大会リセット対応**：主催者側のリセット検知で参加者カードを自動初期化
+* **ユーザー表示**：ニックネーム表示／ログアウト対応
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 想定利用シーン
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+* 学内イベント／企業イベント
+* オンライン配信連動企画
+* 複数回戦の大会形式ビンゴ
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 技術スタック
 
-## Learn More
+* **Frontend**：Next.js（App Router） / TypeScript
+* **Backend**：API Routes（出目配信・BINGO申請）
+* **認証**：Auth0
+* **DB**：Supabase（PostgreSQL / Prisma ORM）
+* **状態管理**：localStorage + サーバー同期
 
-To learn more about Next.js, take a look at the following resources:
+## 実装ポイント
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+* 横スライドUIで複数カードを直感的に操作
+* サーバー主導の出目配信で全体同期を担保
+* エラー耐性を考慮したAPIフォールバック設計
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 成果・学び
 
-## Deploy on Vercel
+* 同時参加ユーザーを想定した**同期設計**の知見
+* 大会運営を想定した**リセット・不正防止**の実装経験
+* Next.js + Prisma を用いた**実運用向け設計**
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+---
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+※ 本READMEは制作実績紹介用の要約です。詳細な仕様やデモについては別途共有可能です。
