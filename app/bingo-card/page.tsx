@@ -180,7 +180,7 @@ function performLocalCardReset(userKey: string) {
 // ========= visual helpers =========
 function TiltCard({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative select-none rounded-3xl border border-white/40 bg-[#141824] ring-1 ring-white/20 shadow-[0_25px_60px_-10px_rgba(0,0,0,.7)]">
+    <div className="relative select-none rounded-3xl border border-[#ff8a1f]/50 bg-[#0e0905] ring-1 ring-[#ff8a1f]/20 shadow-[0_25px_60px_-10px_rgba(0,0,0,.7)]">
       {children}
     </div>
   )
@@ -320,7 +320,7 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
         <TiltCard>
           {/* カード本体：幅は常に画面内に収まる */}
           <div className="relative w-full max-w-[min(94vw,660px)] aspect-[1/1.25] p-4 sm:p-5 max-[360px]:aspect-[1/1.1] max-[360px]:p-3">
-            <div className="absolute inset-3 rounded-[28px] border border-white/30 ring-1 ring-white/20" />
+            <div className="absolute inset-3 rounded-[28px] border border-[#ff8a1f]/30 ring-1 ring-[#ff8a1f]/15" />
             <div className="mt-1 mb-2 text-center tracking-[0.06em]">
               <div className="flex items-center justify-center gap-2">
                 <Image
@@ -341,7 +341,7 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
               {['B', 'I', 'N', 'G', 'O'].map(h => (
                 <div
                   key={h}
-                  className="rounded-xl border border-white/40 bg-[#1c2130] px-2 py-1.5 text-center text-[clamp(12px,3.8vw,17px)] font-extrabold text-white shadow-inner"
+                  className="rounded-xl border border-[#ff8a1f]/60 bg-[#1a0f05] px-2 py-1.5 text-center text-[clamp(12px,3.8vw,17px)] font-extrabold text-[#ff8a1f] shadow-inner"
                 >
                   {h}
                 </div>
@@ -351,7 +351,7 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
             {!card ? (
               <div className="grid grid-cols-5 gap-2 p-2 pt-3">
                 {Array.from({ length: 25 }).map((_, i) => (
-                  <div key={i} className="rounded-xl border border-white/30 bg-[#1c2130] animate-pulse" />
+                  <div key={i} className="rounded-xl border border-white/30 bg-[#1a0f05] animate-pulse" />
                 ))}
               </div>
             ) : (
@@ -363,11 +363,11 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
                     const isOfficial = cell.value !== null && officialSet.has(cell.value)
 
                     const base = isFree
-                      ? 'bg-emerald-800/25 text-emerald-100 border-emerald-300/70'
+                      ? 'bg-[#ffc233]/15 text-[#ffd27a] border-[#ffc233]/70'
                       : isMarked
-                      ? 'bg-sky-400/20 text-white border-sky-400 ring-2 ring-sky-400/80 shadow-[0_0_20px_2px_rgba(125,211,252,.6)]'
+                      ? 'bg-[#ff8a1f]/25 text-white border-[#ff8a1f] ring-2 ring-[#ff8a1f]/80 shadow-[0_0_20px_2px_rgba(255,138,31,.6)]'
                       : isOfficial
-                      ? 'bg-sky-900/25 text-sky-100 border-sky-300 shadow-[inset_0_0_0_1px_rgba(125,211,252,.6)]'
+                      ? 'bg-[#ff5a00]/15 text-[#ffb066] border-[#ffb066] shadow-[inset_0_0_0_1px_rgba(255,176,102,.6)]'
                       : 'bg-white/12 text-white border-white/40'
 
                     return (
@@ -389,14 +389,14 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
               <button
                 onClick={sendBingoClaim}
                 disabled={claiming || claimed}
-                className="absolute left-1/2 -translate-x-1/2 -top-3 rounded-full bg-emerald-500 px-6 py-2 text-lg max-[360px]:text-base text-white shadow-[0_0_25px_rgba(16,185,129,.65)] ring-8 ring-emerald-400/20 hover:scale-[1.03] active:scale-[0.98] disabled:opacity-60"
+                className="absolute left-1/2 -translate-x-1/2 -top-3 rounded-full bg-gradient-to-r from-[#ff8a1f] to-[#ff5a00] px-6 py-2 text-lg max-[360px]:text-base text-white shadow-[0_0_25px_rgba(255,90,0,.65)] ring-8 ring-[#ff8a1f]/20 hover:scale-[1.03] active:scale-[0.98] disabled:opacity-60"
               >
                 {claimed ? 'SENT' : claiming ? 'SENDING…' : 'BINGO!'}
               </button>
             )}
 
             {!!claimMsg && (
-              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 text-sm text-emerald-300">
+              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 text-sm text-[#ffb066]">
                 {claimMsg}
               </div>
             )}
@@ -408,6 +408,8 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
 }
 
 // ========= code input =========
+// コード入力でカードを増やす機能は無効化中
+/*
 function CodeRedeemer({ userKey, onApplied }: { userKey: string; onApplied?: (n: number) => void }) {
   const [code, setCode] = useState('')
   const [msg, setMsg] = useState('')
@@ -471,27 +473,28 @@ function CodeRedeemer({ userKey, onApplied }: { userKey: string; onApplied?: (n:
         <input
           value={code}
           onChange={e => setCode(norm(e.target.value))}
-          className="w-full rounded-xl border border-white/30 bg-white/10 backdrop-blur-sm px-3 py-2.5 text-white placeholder-white/50 outline-none focus:border-sky-400/70 focus:ring-1 focus:ring-sky-400/30 focus:shadow-[0_0_10px_rgba(56,189,248,.25)] transition-all max-[360px]:text-[14px] max-[360px]:py-2"
+          className="w-full rounded-xl border border-white/30 bg-white/10 backdrop-blur-sm px-3 py-2.5 text-white placeholder-white/50 outline-none focus:border-[#ff8a1f]/70 focus:ring-1 focus:ring-[#ff8a1f]/30 focus:shadow-[0_0_10px_rgba(255,138,31,.25)] transition-all max-[360px]:text-[14px] max-[360px]:py-2"
           placeholder="コードを入力"
           inputMode="text"
           autoComplete="off"
         />
         <button
           disabled={!isValid || loading}
-          className="whitespace-nowrap rounded-xl bg-gradient-to-r from-sky-500/80 to-indigo-500/80 px-4 py-2.5 font-semibold text-white shadow-[0_0_16px_rgba(56,189,248,.25)] hover:opacity-95 active:scale-[0.98] disabled:opacity-40 transition-all max-[360px]:w-full max-[360px]:py-2 max-[360px]:text-[14px]"
+          className="whitespace-nowrap rounded-xl bg-gradient-to-r from-[#ff8a1f]/90 to-[#ff5a00]/90 px-4 py-2.5 font-semibold text-white shadow-[0_0_16px_rgba(255,138,31,.25)] hover:opacity-95 active:scale-[0.98] disabled:opacity-40 transition-all max-[360px]:w-full max-[360px]:py-2 max-[360px]:text-[14px]"
         >
           {loading ? '適用中…' : '適用'}
         </button>
       </div>
 
       {msg && (
-        <p className="mt-2 text-sm text-emerald-300/90 drop-shadow-[0_0_4px_rgba(52,211,153,.3)]">
+        <p className="mt-2 text-sm text-[#ffb066] drop-shadow-[0_0_4px_rgba(255,138,31,.3)]">
           {msg}
         </p>
       )}
     </form>
   )
 }
+*/
 
 // ========= main page =========
 function BingoCardPageInner() {
@@ -515,7 +518,7 @@ function BingoCardPageInner() {
   const displayName: string = user?.nickname ?? user?.name ?? user?.email ?? 'Guest'
   const picture: string | undefined = user?.picture ?? undefined
 
-  const { maxCards, setMaxCards } = useMaxCards(uid, 1)
+  const { maxCards /*, setMaxCards */ } = useMaxCards(uid, 1)
 
   // room-reset監視→ローカル初期化
   useRoomResetWatcher(roomId, uid, () => {
@@ -530,7 +533,7 @@ function BingoCardPageInner() {
 
   if (loading)
     return (
-      <div className="fixed inset-0 h-[100svh] flex items-center justify-center bg-[#141824] text-white">
+      <div className="fixed inset-0 h-[100svh] flex items-center justify-center bg-[#0e0905] text-white">
         Loading...
       </div>
     )
@@ -538,7 +541,7 @@ function BingoCardPageInner() {
 
   return (
     // ★ ここを「画面ピッタリのスクロールコンテナ」にする
-    <div className="fixed inset-0 overflow-y-auto overflow-x-hidden bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
+    <div className="fixed inset-0 overflow-y-auto overflow-x-hidden bg-gradient-to-b from-[#2a1405] via-[#0e0905] to-[#050505] text-white">
       <main className="relative mx-auto min-h-[100svh] max-w-screen-md px-3 py-3 flex flex-col justify-start">
         <UserBar displayName={displayName} picture={picture} onLogout={onLogout} cardCount={maxCards} />
 
@@ -553,7 +556,7 @@ function BingoCardPageInner() {
           </div>
         </div>
 
-        <CodeRedeemer userKey={uid} onApplied={n => setMaxCards(n)} />
+        {/* <CodeRedeemer userKey={uid} onApplied={n => setMaxCards(n)} /> */}
 
         {/* インジケータ */}
         <div className="mt-2 flex justify-center gap-1">
@@ -572,7 +575,7 @@ export default function BingoCardPage() {
   return (
     <Suspense
       fallback={
-        <div className="fixed inset-0 h-[100svh] flex items-center justify-center bg-[#141824] text-white">
+        <div className="fixed inset-0 h-[100svh] flex items-center justify-center bg-[#0e0905] text-white">
           Loading…
         </div>
       }

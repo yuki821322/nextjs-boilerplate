@@ -1,12 +1,10 @@
 /// app/draw-screen/page.tsx
 'use client'
 
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 
 type BingoLetter = 'B' | 'I' | 'N' | 'G' | 'O'
 type DrawRecordRaw = { number: number | string }
-
-type Prize = { id: string; name: string; total: number; awarded: number; sortOrder: number }
 
 const ALL_COLS = [
   { key: 'B' as const, range: [1, 15] as const },
@@ -34,11 +32,16 @@ export default function DrawScreen() {
   const [displayNumber, setDisplayNumber] = useState<number | null>(null)
   const [isRolling, setIsRolling] = useState(false)
 
-  const [prizes, setPrizes] = useState<Prize[]>([])
-  const [prizeTotal, setPrizeTotal] = useState<number | null>(null)
-  const [prizeRemain, setPrizeRemain] = useState<number | null>(null)
-
   const [displayKey, setDisplayKey] = useState(0)
+
+  // 確定演出（ビーム・フラッシュ・パーティクル）のトリガー
+  const [burstKey, setBurstKey] = useState(0)
+  const [logs, setLogs] = useState<string[]>([
+    '[SYS] Boot sequence ready',
+    '[NET] Secure channel established',
+    '[KDG] Awaiting draw command...',
+  ])
+  const pushLog = (msg: string) => setLogs(prev => [`[KDG] ${msg}`, ...prev].slice(0, 3))
 
   // 効果音（演出用）
   const audioRef = useRef<HTMLAudioElement | null>(null)
@@ -56,6 +59,28 @@ export default function DrawScreen() {
 
   // （念のため）1 演出中に複数回 play されないためのフラグ
   const effectPlayedRef = useRef(false)
+
+  // 背景の円を番号表示の中心に合わせる
+  const sceneRef = useRef<HTMLDivElement | null>(null)
+  const stageBoxRef = useRef<HTMLDivElement | null>(null)
+  const [orbPos, setOrbPos] = useState<{ x: number; y: number } | null>(null)
+
+  useEffect(() => {
+    const scene = sceneRef.current
+    const stage = stageBoxRef.current
+    if (!scene || !stage) return
+    const update = () => {
+      const s = scene.getBoundingClientRect()
+      const r = stage.getBoundingClientRect()
+      setOrbPos({ x: r.left + r.width / 2 - s.left, y: r.top + r.height / 2 - s.top })
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(scene)
+    ro.observe(stage)
+    window.addEventListener('resize', update)
+    return () => { ro.disconnect(); window.removeEventListener('resize', update) }
+  }, [])
 
   // ===== Fullscreen =====
   const enterFullscreen = async () => {
@@ -166,28 +191,6 @@ export default function DrawScreen() {
     return () => { mounted = false; if (timer) window.clearInterval(timer); ctrl.abort() }
   }, [roomParam])
 
-  // ===== Fetch prizes =====
-  useEffect(() => {
-    let timer: number | null = null
-    const ctrl = new AbortController()
-    const fetchPrizes = async () => {
-      try {
-        const res = await fetch(`/api/prizes?room=${encodeURIComponent(roomParam)}`, {
-          cache: 'no-store',
-          signal: ctrl.signal,
-        })
-        if (!res.ok) return
-        const data = await res.json()
-        if (Array.isArray(data?.prizes)) setPrizes(data.prizes as Prize[])
-        if (typeof data?.total === 'number' || data?.total === null) setPrizeTotal(data.total)
-        if (typeof data?.remaining === 'number' || data?.remaining === null) setPrizeRemain(data.remaining)
-      } catch {}
-    }
-    fetchPrizes()
-    timer = window.setInterval(fetchPrizes, 10000)
-    return () => { if (timer) window.clearInterval(timer); ctrl.abort() }
-  }, [roomParam])
-
   // ===== サーバ履歴 → 確定履歴 同期 =====
   useEffect(() => {
     const curr = serverNumbers
@@ -216,6 +219,8 @@ export default function DrawScreen() {
     startRolling(next, () => {
       setDisplayNumber(next)
       setDisplayKey(k => k + 1)
+      setBurstKey(k => k + 1)
+      pushLog(`Number ${letterOf(next)}${next} locked and verified.`)
       setTimeout(() => {
         setConfirmedNumbers(prev => [...prev, next])
         rollingRef.current = false
@@ -228,6 +233,7 @@ export default function DrawScreen() {
   // ===== Rolling（演出） =====
     const startRolling = (finalNum: number, onComplete?: () => void) => {
       setIsRolling(true)
+      pushLog('Randomizer initiated...')
 
       // ★ 抽選演出の「開始タイミング」で 1 回だけ sound.mp3 を再生
       if (!effectPlayedRef.current && readyToPlay.current) {
@@ -274,30 +280,34 @@ export default function DrawScreen() {
   const isShownLatest = (n: number) => displayNumber != null && n === displayNumber
 
   // ===== UI =====
+  const statusText = isLoading
+    ? 'INITIALIZING BINGO SYSTEM...'
+    : isRolling
+      ? 'KDG SYSTEM // GENERATING SECURE DRAW'
+      : displayNumber
+        ? 'DRAW COMPLETE // RESULT VERIFIED'
+        : 'AWAITING DRAW COMMAND...'
+
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col overflow-hidden bg-black text-white">
+    <div
+      ref={sceneRef}
+      className="kdg-scene fixed inset-0 z-[100] flex flex-col overflow-hidden"
+      style={orbPos ? ({ '--kdg-cx': `${orbPos.x}px`, '--kdg-cy': `${orbPos.y}px` } as React.CSSProperties) : undefined}
+    >
+      <div className="kdg-grid" aria-hidden />
+      <div className="kdg-orb" style={orbPos ? { left: orbPos.x, top: orbPos.y } : undefined} aria-hidden />
+      <div className="kdg-scan" aria-hidden />
 
-      <DiagonalWatermark />
-
-      {/* 背景フレーム（色合い強化・装飾） */}
-      <BackgroundFrame />
-
-      <header className="flex w-full items-center justify-between px-4 md:px-8 py-3 border-b border-white/40 bg-black/25 ring-1 ring-white/10 backdrop-blur">
+      <header className="relative z-10 flex w-full items-center justify-between gap-4 border-b border-[#ff8a1f33] bg-[#050505]/60 px-4 py-3 backdrop-blur md:px-8">
         <BrandLockup />
-        <div className="flex items-center gap-3">
-          <button
-            onClick={enterFullscreen}
-            className="rounded-md border border-white/40 bg-white/10 px-3 py-1.5 text-xs md:text-sm font-semibold hover:bg-white/15"
-            title="フルスクリーン"
-          >
+        <div className="kdg-status hidden md:block">{statusText}</div>
+        <div className="flex items-center gap-2">
+          <button onClick={enterFullscreen} className="kdg-btn" title="フルスクリーン">
             全画面
           </button>
           <button
             onClick={toggleBgm}
-            className={[
-              'rounded-md border px-3 py-1.5 text-xs md:text-sm font-semibold transition',
-              isBgmOn ? 'border-emerald-300/60 bg-emerald-400/15 hover:bg-emerald-400/25' : 'border-white/40 bg-white/10 hover:bg-white/15 opacity-85',
-            ].join(' ')}
+            className={['kdg-btn', isBgmOn ? 'kdg-btn-on' : 'opacity-75'].join(' ')}
             aria-pressed={isBgmOn}
             aria-label="BGM toggle"
             title={isBgmOn ? 'BGM: ON' : 'BGM: OFF'}
@@ -307,112 +317,52 @@ export default function DrawScreen() {
         </div>
       </header>
 
-      <section className="grid flex-1 min-h-0 grid-cols-1 gap-4 px-4 md:px-8 lg:grid-cols-3 lg:gap-6">
-        <div className="lg:col-span-2 min-h-0">
-          <Panel className="relative flex h-full items-center justify-center">
-            <div aria-hidden className="pointer-events-none absolute inset-0 -z-0 select-none overflow-hidden opacity-[0.06]">
-              <div className="absolute -bottom-2 left-4 text-[min(18vw,18vh)] font-black tracking-tight text-sky-200/20">LATEST</div>
-              <div className="absolute bottom-2 right-4 text-[min(18vw,18vh)] font-black tracking-tight text-sky-200/20">NUMBER</div>
-            </div>
+      <section className="relative z-10 grid flex-1 min-h-0 grid-cols-1 gap-4 px-4 pt-4 md:px-8">
+        {/* ===== メイン：番号表示 ===== */}
+        <div className="min-h-0">
+          <div ref={stageBoxRef} className="relative h-full min-h-[300px] overflow-hidden">
+            <div className="kdg-stage">
+              <div className="kdg-ring kdg-r3" aria-hidden />
+              <div className="kdg-ring kdg-r2" aria-hidden />
+              <div className="kdg-ring" aria-hidden />
+              {burstKey > 0 && <div key={`beam-${burstKey}`} className="kdg-beam" aria-hidden />}
 
-            {isLoading ? (
-              <span className="text-lg md:text-xl text-white/70">読み込み中…</span>
-            ) : displayNumber ? (
-              <NumberReveal triggerKey={displayKey}>
-                <div className="text-center font-black relative">
-                  <span className="mr-[1vw] align-middle text-[min(10vw,10vh)] opacity-90">{letterOf(displayNumber)}</span>
+              {isLoading ? (
+                <span className="kdg-label-inline">LOADING...</span>
+              ) : displayNumber ? (
+                <div className="relative flex items-center justify-center">
+                  <span className="kdg-letter">{letterOf(displayNumber)}</span>
                   <span
                     key={displayKey}
-                    className={['inline-block align-middle tabular-nums text-[min(22vw,22vh)]', isRolling ? 'animate-bounce [animation-duration:600ms]' : 'kdg-number-reveal'].join(' ')}
-                    style={{ textShadow: '0 0 22px rgba(56,189,248,.45)' }}
+                    className={['kdg-number', isRolling ? 'is-rolling' : 'is-locked'].join(' ')}
                   >
-                    {displayNumber}
+                    {String(displayNumber).padStart(2, '0')}
                   </span>
                 </div>
-              </NumberReveal>
-            ) : (
-              <div className="text-xl md:text-2xl text白/70">まだ番号は出ていません</div>
-            )}
-          </Panel>
+              ) : (
+                <span className="kdg-number opacity-60">--</span>
+              )}
+            </div>
+
+            <div className="kdg-logs hidden md:block">
+              {logs.map((l, i) => (
+                <div key={`${l}:${i}`}>{l}</div>
+              ))}
+            </div>
+
+            <Particles burstKey={burstKey} />
+            {burstKey > 0 && <div key={`flash-${burstKey}`} className="kdg-flashscreen" aria-hidden />}
+          </div>
         </div>
-
-        <aside className="lg:col-span-1 flex min-h-0 flex-col gap-4 lg:gap-6">
-          <Panel className="flex min-h-0 flex-1 flex-col">
-            <PanelTitle>景品</PanelTitle>
-            {Array.isArray(prizes) && prizes.length > 0 ? (
-              <div className="flex-1 overflow-auto pr-1">
-                <ul className="space-y-2">
-                  {prizes.map((p) => {
-                    const done = p.awarded >= p.total
-                    const pct = p.total > 0 ? Math.min(100, Math.max(0, (p.awarded / p.total) * 100)) : 0
-                    return (
-                      <li
-                        key={p.id}
-                        className={['rounded-lg border px-3 py-2 transition-shadow', done ? 'border-sky-400/70 bg-sky-500/10 shadow-[0_0_18px_rgba(56,189,248,.25)]' : 'border-white/40 bg-white/10'].join(' ')}
-                        title={`${p.name}（${p.awarded}/${p.total}）`}
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <span className={['text-base md:text-lg font-bold tracking-wide break-words', done ? 'line-through opacity-80' : ''].join(' ')}>{p.name}</span>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            {done && (
-                              <span className="hidden md:inline-block rounded-md border border-sky-300/70 bg-sky-400/15 px-2 py-0.5 text-[11px] font-semibold text-sky-100">配布済</span>
-                            )}
-                            <span className="text-sm md:text-base tabular-nums text-white/80">残り{p.awarded} / {p.total}</span>
-                          </div>
-                        </div>
-                        <div className="mt-2 h-2 overflow-hidden rounded-full bg白/10">
-                          <div className="h-full bg-emerald-500" style={{ width: `${pct}%`, boxShadow: '0 0 14px rgba(16,185,129,.45)' }} aria-hidden />
-                        </div>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-            ) : (
-              <div className="grid flex-1 place-items-center text-white/70">未設定</div>
-            )}
-            {prizeTotal != null && prizeRemain != null && (
-              <div className="mt-3">
-                <div className="flex items-baseline justify-between text-xs md:text-sm text-white/80">
-                  <span>残り / 全体: {prizeRemain} / {prizeTotal}</span>
-                  <span className="tabular-nums"> {prizeTotal > 0 ? Math.round(((prizeTotal - prizeRemain) / prizeTotal) * 100) : 0}%</span>
-                </div>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10" aria-hidden>
-                  <div className="h-full bg-emerald-500" style={{ width: prizeTotal > 0 ? `${Math.max(0, Math.min(100, ((prizeTotal - prizeRemain) / prizeTotal) * 100))}%` : '0%', boxShadow: '0 0 18px rgba(16,185,129,.45)' }} />
-                </div>
-              </div>
-            )}
-          </Panel>
-
-          <Panel className="flex min-h-0 flex-1 flex-col">
-            <PanelTitle>番号履歴</PanelTitle>
-            <ul className="flex-1 space-y-2.5 overflow-auto pr-1">
-              {[...confirmedNumbers].slice(-3).reverse().map((n, i) => {
-                const active = isShownLatest(n)
-                const label = `${letterOf(n)}${n}`
-                return (
-                  <li
-                    key={`${n}:${i}`}
-                    className={['flex items-center justify-center rounded-lg border bg-white/10 px-4', 'h-[56px] md:h-[64px]', 'overflow-hidden select-none transition-all duration-300 ease-out', active ? 'border-sky-400/80 bg-sky-400/20 shadow-[0_0_20px_rgba(56,189,248,.35)] scale-[1.01]' : 'border白/40 opacity-85'].join(' ')}
-                    title={label}
-                  >
-                    <span className="tabular-nums font-extrabold text-white tracking-wide drop-shadow-sm" style={{ fontSize: 'clamp(20px, 3.2vw, 40px)', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', letterSpacing: '0.05em' }}>{label}</span>
-                  </li>
-                )
-              })}
-            </ul>
-          </Panel>
-        </aside>
       </section>
 
-      <section className="mt-4 min-h-0 px-4 pb-4 md:px-8 md:pb-6">
-        <Panel className="p-3 md:p-5">
+      {/* ===== 出目ボード ===== */}
+      <section className="relative z-10 mt-4 min-h-0 px-4 pb-4 md:px-8 md:pb-6">
+        <NeonPanel className="p-3 md:p-5">
           <div className="grid grid-cols-5 gap-4 md:gap-6">
             {ALL_COLS.map(col => (
               <div key={col.key}>
-                <div className="mb-2 text-center text-xl md:text-2xl font-extrabold tracking-[0.12em]">{col.key}</div>
+                <div className="kdg-col-head mb-2 text-center text-xl md:text-2xl font-extrabold tracking-[0.12em]">{col.key}</div>
                 <div className="grid grid-cols-5 gap-2 md:gap-3">
                   {range(col.range[0], col.range[1]).map(n => {
                     const hit = confirmedNumbers.includes(n)
@@ -421,7 +371,12 @@ export default function DrawScreen() {
                       <div
                         key={n}
                         title={`${letterOf(n)} ${n}`}
-                        className={['aspect-square select-none rounded-xl border text-center font-extrabold tabular-nums', 'flex items-center justify-center text-[min(3.2vw,3.2vh)] md:text-[min(2.4vw,2.4vh)]', hit ? 'border-sky-400/80 bg-sky-900/25 text-sky-100 shadow-[inset_0_0_0_1px_rgba(125,211,252,.6)]' : 'border-white/40 bg-white/10 text-white', latestGlow ? 'ring-4 md:ring-6 ring-sky-400/60 ring-offset-2 ring-offset-[#10131a] shadow-[0_0_22px_rgba(56,189,248,.45)]' : ''].join(' ')}
+                        className={[
+                          'kdg-cell aspect-square select-none text-center font-extrabold tabular-nums',
+                          'flex items-center justify-center text-[min(3.2vw,3.2vh)] md:text-[min(2.4vw,2.4vh)]',
+                          hit ? 'is-hit' : '',
+                          latestGlow ? 'is-latest' : '',
+                        ].join(' ')}
                       >
                         {n}
                       </div>
@@ -431,42 +386,316 @@ export default function DrawScreen() {
               </div>
             ))}
           </div>
-        </Panel>
+        </NeonPanel>
       </section>
 
-      <footer className="px-4 pb-4 text-center text-xs text-white/70 md:px-8">この画面は読み取り専用です。抽選の送出は管理画面から行ってください。</footer>
 
       {/* audio elements */}
       <audio ref={audioRef} className="hidden" />
 
       <style jsx global>{`
-        @keyframes kdg-ripple-water {
-          0%   { transform: translate(-50%, -50%) scale(0.65); opacity: .36; filter: blur(0.2px); }
-          12%  { opacity: .42; }
-          55%  { opacity: .22; }
-          100% { transform: translate(-50%, -50%) scale(5.6); opacity: 0; filter: blur(3px); }
+        .kdg-scene {
+          --kdg-orange: #ff8a1f;
+          --kdg-deep: #ff5a00;
+          --kdg-amber: #ffc233;
+          isolation: isolate;
+          color: #fff6ec;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          /* 中心は番号表示の位置（--kdg-cx / --kdg-cy）に合わせる */
+          background: radial-gradient(ellipse at var(--kdg-cx, 50%) var(--kdg-cy, 45%), #2a1405 0%, #0e0905 35%, #050505 72%);
+        }
+        /* 走査線 */
+        .kdg-scene::before {
+          content: '';
+          position: absolute;
+          inset: 0;
+          background: repeating-linear-gradient(0deg, transparent 0 3px, #ff8a1f0a 4px 5px);
+          pointer-events: none;
+          z-index: 50;
+        }
+        .kdg-grid {
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+          background-image: linear-gradient(#ff5a0014 1px, transparent 1px), linear-gradient(90deg, #ff5a0014 1px, transparent 1px);
+          background-size: 42px 42px;
+          transform: perspective(420px) rotateX(55deg) scale(1.8);
+          transform-origin: bottom;
+          -webkit-mask-image: linear-gradient(transparent, #000 45%, #000);
+          mask-image: linear-gradient(transparent, #000 45%, #000);
+        }
+        .kdg-orb {
+          --size: min(70vw, 70vh);
+          position: absolute;
+          left: 50%;
+          top: 50%;
+          width: var(--size);
+          height: var(--size);
+          margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+          border: 1px solid #ff8a1f40;
+          border-radius: 50%;
+          box-shadow: 0 0 35px #ff5a0020, inset 0 0 35px #ff5a0020;
+          animation: kdg-orbit 18s linear infinite;
+          pointer-events: none;
+        }
+        .kdg-orb::before,
+        .kdg-orb::after {
+          content: '';
+          position: absolute;
+          inset: 8%;
+          border: 1px dashed #ff8a1f70;
+          border-radius: 50%;
+          transform: rotateX(68deg) rotate(20deg);
+        }
+        .kdg-orb::after {
+          inset: 20%;
+          transform: rotateY(68deg) rotate(-25deg);
+          border-color: #ffc23380;
+        }
+        .kdg-scan {
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+          background: linear-gradient(transparent 45%, #ff8a1f12 50%, transparent 55%);
+          background-size: 100% 200%;
+          animation: kdg-scan 5s linear infinite;
         }
 
-        /* ★ 前半ゆっくり → 後半で一気に収束 */
-        @keyframes kdg-number-reveal-kf {
-          0%   { opacity: 0; transform: translateY(4px) scale(0.94); filter: blur(10px); }
-
-          /* ★ 前半を長めに → 溜めの時間を増やす */
-          40%  { opacity: 0.5; transform: translateY(2px) scale(0.97); filter: blur(6px); }
-
-          /* ★ 中盤で一気に明瞭に */
-          80%  { opacity: 1; transform: translateY(0) scale(1); filter: blur(1px); }
-
-          100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+        .kdg-status {
+          font-size: clamp(10px, 1vw, 13px);
+          letter-spacing: 0.2em;
+          color: #ffb066;
+          text-shadow: 0 0 8px #ff5a0080;
+        }
+        .kdg-btn {
+          font: 700 12px inherit;
+          font-family: inherit;
+          letter-spacing: 0.12em;
+          border: 1px solid #ff8a1f88;
+          color: #fff6ec;
+          background: #140b04cc;
+          padding: 8px 14px;
+          cursor: pointer;
+          box-shadow: 0 0 18px #ff5a0018;
+          transition: 0.2s;
+        }
+        .kdg-btn:hover {
+          background: #3a1a05;
+          box-shadow: 0 0 24px #ff5a0070;
+        }
+        .kdg-btn-on {
+          border-color: #ff8a1f;
+          background: linear-gradient(100deg, #8a3300, #3a1500);
+          box-shadow: 0 0 24px #ff5a0045;
         }
 
-        .kdg-number-reveal {
-          animation: kdg-number-reveal-kf 800ms cubic-bezier(.2,.7,.2,1) forwards;
-          will-change: transform, opacity, filter;
+        /* パネル */
+        .kdg-panel {
+          position: relative;
+          padding: 16px;
+          border: 1px solid #ff8a1f40;
+          background: linear-gradient(160deg, #1a0f0566, #05050599 60%, #1f0d0055);
+          box-shadow: 0 0 30px #ff5a001a, inset 0 0 30px #ff5a0012;
+          backdrop-filter: blur(4px);
+        }
+        .kdg-panel::before {
+          content: '';
+          position: absolute;
+          top: -1px;
+          left: -1px;
+          width: 28px;
+          height: 28px;
+          border-top: 2px solid var(--kdg-orange);
+          border-left: 2px solid var(--kdg-orange);
+          pointer-events: none;
+        }
+        .kdg-panel::after {
+          content: '';
+          position: absolute;
+          right: -1px;
+          bottom: -1px;
+          width: 28px;
+          height: 28px;
+          border-right: 2px solid var(--kdg-amber);
+          border-bottom: 2px solid var(--kdg-amber);
+          pointer-events: none;
+        }
+
+        /* ステージ */
+        .kdg-stage {
+          position: absolute;
+          inset: 0;
+          display: grid;
+          grid-template: 100% / 100%;
+          place-items: center;
+        }
+        .kdg-stage > * {
+          grid-area: 1 / 1;
+        }
+        .kdg-ring {
+          height: 62%;
+          aspect-ratio: 1;
+          border: 2px solid #ff8a1f55;
+          border-radius: 50%;
+          box-shadow: 0 0 22px #ff5a0055, inset 0 0 30px #ff5a0022;
+          animation: kdg-pulse 2s ease-in-out infinite;
+          pointer-events: none;
+        }
+        .kdg-ring.kdg-r2 {
+          height: 74%;
+          border-style: dashed;
+          border-color: #ffc23355;
+          animation: kdg-orbit 14s linear infinite;
+        }
+        .kdg-ring.kdg-r3 {
+          height: 88%;
+          border-color: #ff8a1f25;
+          animation: kdg-pulse 3s ease-in-out infinite reverse;
+        }
+        .kdg-number {
+          position: relative;
+          z-index: 2;
+          font-size: clamp(90px, min(20vw, 26vh), 260px);
+          font-weight: 900;
+          line-height: 1;
+          letter-spacing: -0.07em;
+          color: #fff6ec;
+          text-shadow: 0 0 10px #ff8a1f80, 0 0 32px #ff5a0055;
+          font-variant-numeric: tabular-nums;
+        }
+        .kdg-number.is-rolling {
+          filter: blur(1px);
+          color: #ffb066;
+          transform: scaleY(1.07);
+          opacity: 0.92;
+        }
+        .kdg-number.is-locked {
+          animation: kdg-slam 0.65s cubic-bezier(0.15, 0.8, 0.2, 1) both;
+        }
+        /* 数字を中心に置くため、英字は数字の左外側に配置 */
+        .kdg-letter {
+          position: absolute;
+          right: 100%;
+          top: 50%;
+          transform: translateY(-50%);
+          white-space: nowrap;
+          z-index: 2;
+          margin-right: 0.15em;
+          font-size: clamp(40px, min(8vw, 10vh), 110px);
+          font-weight: 900;
+          color: var(--kdg-orange);
+          text-shadow: 0 0 8px #ff8a1f80, 0 0 24px #ff5a0055;
+        }
+        .kdg-label-inline {
+          letter-spacing: 0.35em;
+          color: #ffb066;
+          font-size: clamp(10px, 1.3vw, 16px);
+          text-shadow: 0 0 12px #ff5a00;
+        }
+        .kdg-logs {
+          position: absolute;
+          left: 16px;
+          bottom: 14px;
+          z-index: 2;
+          font-size: clamp(9px, 0.8vw, 12px);
+          color: #ffb0669c;
+          line-height: 1.8;
+        }
+        .kdg-beam {
+          width: 130%;
+          height: 2px;
+          z-index: 3;
+          background: linear-gradient(90deg, transparent, #ff8a1f, white, #ffc233, transparent);
+          box-shadow: 0 0 20px #ff8a1f;
+          opacity: 0;
+          animation: kdg-beam 0.65s ease-out;
+          pointer-events: none;
+        }
+        .kdg-flashscreen {
+          position: absolute;
+          inset: 0;
+          z-index: 4;
+          background: #ffe0b8;
+          opacity: 0;
+          pointer-events: none;
+          animation: kdg-flash 0.55s ease-out;
+        }
+        .kdg-particles {
+          position: absolute;
+          inset: 0;
+          z-index: 3;
+          pointer-events: none;
+        }
+        .kdg-particle {
+          position: absolute;
+          left: 50%;
+          top: 50%;
+          width: 3px;
+          height: 3px;
+          border-radius: 50%;
+          background: #ffb066;
+          box-shadow: 0 0 9px #ff8a1f;
+          opacity: 0;
+          animation: kdg-burst 1.2s ease-out forwards;
+        }
+
+        /* 出目ボード */
+        .kdg-col-head {
+          color: var(--kdg-orange);
+          text-shadow: 0 0 6px #ff8a1f80, 0 0 18px #ff5a0055;
+        }
+        .kdg-cell {
+          border: 1px solid #ff8a1f30;
+          background: #140b0480;
+          color: #8a6a50;
+          transition: all 0.3s;
+        }
+        .kdg-cell.is-hit {
+          border-color: #ff8a1faa;
+          background: #4a1f0099;
+          color: #fff6ec;
+          text-shadow: 0 0 8px var(--kdg-orange);
+          box-shadow: inset 0 0 12px #ff8a1f33;
+        }
+        .kdg-cell.is-latest {
+          border-color: #fff;
+          background: linear-gradient(135deg, #8a3300, #3a1500);
+          box-shadow: 0 0 22px #ff8a1faa, inset 0 0 12px #ffffff33;
+          animation: kdg-pulse-cell 1.6s ease-in-out infinite;
+        }
+
+        @keyframes kdg-orbit { to { transform: rotate(360deg); } }
+        @keyframes kdg-pulse {
+          50% { transform: scale(1.06); box-shadow: 0 0 55px #ff5a008a, inset 0 0 35px #ff5a0050; }
+        }
+        @keyframes kdg-pulse-cell {
+          50% { box-shadow: 0 0 36px #ff8a1fdd, inset 0 0 14px #ffffff55; }
+        }
+        @keyframes kdg-slam {
+          0%   { transform: scale(1.8); opacity: 0; filter: blur(15px); }
+          65%  { transform: scale(0.88); opacity: 1; filter: blur(0); }
+          100% { transform: scale(1); }
+        }
+        @keyframes kdg-beam {
+          0%   { opacity: 0; transform: scaleX(0.1); }
+          30%  { opacity: 1; }
+          100% { opacity: 0; transform: scaleX(1.2); }
+        }
+        @keyframes kdg-flash {
+          0%   { opacity: 0; }
+          15%  { opacity: 0.6; }
+          100% { opacity: 0; }
+        }
+        @keyframes kdg-burst {
+          from { transform: translate(0, 0) scale(0.3); opacity: 1; }
+          to   { transform: translate(var(--x), var(--y)) scale(0); opacity: 0; }
+        }
+        @keyframes kdg-scan { to { background-position: 0 200%; } }
+
+        @media (prefers-reduced-motion: reduce) {
+          .kdg-orb, .kdg-scan, .kdg-ring, .kdg-cell.is-latest { animation: none; }
         }
       `}</style>
-
-
     </div>
   )
 }
@@ -475,123 +704,43 @@ function BrandLockup() {
   return (
     <div className="flex items-center gap-2 select-none">
       <img src="/kdg.svg" alt="KDG" className="h-[26px] w-[26px] object-contain" draggable={false} />
-      <div className="font-black tracking-[0.18em] bg-gradient-to-r from白 via-sky-200 to-white bg-clip-text text-transparent drop-shadow-[0_0_16px_rgba(56,189,248,.35)] text-[clamp(16px,2.6vw,22px)]" style={{ textShadow: '0 0 14px rgba(56,189,248,.4), 0 0 1px rgba(255,255,255,.8)' }}>BINGO</div>
-    </div>
-  )
-}
-
-function DiagonalWatermark() {
-  return (
-    <div className="pointer-events-none absolute left-[0vw] top-[38vh] -rotate-[11deg] select-none" aria-hidden>
-      <div className="font-black text-[min(32vw,30vh)] bg-gradient-to-r from-violet-400 to-sky-300 bg-clip-text text-transparent opacity-10" style={{ filter: 'drop-shadow(0 0 25px rgba(56, 191, 248, 0.15))', letterSpacing: '0.03em' }}>KDGBINGO</div>
-    </div>
-  )
-}
-
-/* ========= 背景フレーム ========= */
-function BackgroundFrame() {
-  return (
-    <div className="pointer-events-none absolute inset-0 -z-[1]" aria-hidden>
-      {/* 内側に少し余白を取ったフレームとリング */}
-      <div className="absolute inset-3 rounded-[28px] border border-white/30 ring-1 ring-white/20" />
-      {/* 色味のグラデーションヴェール（軽く） */}
       <div
-        className="absolute inset-0 opacity-50"
-        style={{
-          background:
-            'radial-gradient(60% 40% at 50% 0%, rgba(56,189,248,.09), transparent 60%),\
-             radial-gradient(40% 60% at 0% 100%, rgba(168,85,247,.08), transparent 60%),\
-             radial-gradient(40% 60% at 100% 100%, rgba(59,130,246,.08), transparent 60%)',
-        }}
-      />
-    </div>
-  )
-}
-
-function NumberReveal({ triggerKey, children }: { triggerKey: number; children: React.ReactNode }) {
-  const [rings, setRings] = useState<number[]>([])
-  const seqRef = useRef(0)
-
-  useEffect(() => {
-    if (!triggerKey) return
-    const base = ++seqRef.current * 1000
-    setRings(prev => [...prev, base + 0, base + 1, base + 2])
-    const t1 = setTimeout(() => setRings(prev => prev.filter(k => k !== base + 0)), 2200)
-    const t2 = setTimeout(() => setRings(prev => prev.filter(k => k !== base + 1)), 2350)
-    const t3 = setTimeout(() => setRings(prev => prev.filter(k => k !== base + 2)), 2550)
-    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3) }
-  }, [triggerKey])
-
-  return (
-    <div className="relative inline-block">
-      <div className="pointer-events-none absolute left-1/2 top-1/2 z-[0]" aria-hidden>
-        {rings.map((k, i) => (
-          <span
-            key={k}
-            className="absolute block rounded-full"
-            style={{
-              left: '0%', top: '0%',
-              width:  i === 0 ? '9rem' : i === 1 ? '11rem' : '13rem',
-              height: i === 0 ? '9rem' : i === 1 ? '11rem' : '13rem',
-              transform: 'translate(-50%, -50%)',
-              background: 'radial-gradient(circle at 50% 50%, rgba(125,211,252,.40), rgba(56,189,248,.16) 42%, rgba(56,189,248,.08) 64%, rgba(56,189,248,0) 74%)',
-              boxShadow: '0 0 26px rgba(56,189,248,.38), inset 0 0 12px rgba(255,255,255,.14)',
-              animation: `kdg-ripple-water ${2200 + i * 150}ms cubic-bezier(.22,.66,.22,1) forwards`,
-              willChange: 'transform, opacity, filter',
-            }}
-          />
-        ))}
+        className="font-black tracking-[0.4em] text-white text-[clamp(16px,2.4vw,24px)]"
+        style={{ textShadow: '0 0 12px #ff8a1f, 0 0 34px #ff5a00' }}
+      >
+        BINGO
       </div>
-      <div className="relative z-[1]">{children}</div>
     </div>
   )
 }
 
-function Panel({ className = '', children }: { className?: string; children: React.ReactNode }) {
+/* ========= 確定時のパーティクル ========= */
+function Particles({ burstKey }: { burstKey: number }) {
+  const particles = useMemo(() => {
+    if (!burstKey) return []
+    const reach = typeof window !== 'undefined' ? Math.min(window.innerWidth * 0.45, 360) : 360
+    return Array.from({ length: 90 }, (_, i) => {
+      const a = Math.random() * Math.PI * 2
+      const d = 80 + Math.random() * reach
+      return { id: `${burstKey}:${i}`, x: Math.cos(a) * d, y: Math.sin(a) * d, delay: Math.random() * 0.16 }
+    })
+  }, [burstKey])
+
   return (
-    <div
-      className={[
-        'relative rounded-[20px] border border-white/30 bg-white/5 p-4 shadow-[0_20px_60px_-10px_rgba(0,0,0,.6)] ring-1 ring-white/10 backdrop-blur-[4px]',
-        className,
-      ].join(' ')}
-    >
-      {/* 透明感を強調したプレート装飾 */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-3 rounded-[18px] border border-white/20 ring-1 ring-white/10 opacity-60"
-      />
-      {/* 淡いヴェール（極薄） */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 rounded-[20px] opacity-25"
-        style={{
-          background:
-            'radial-gradient(60% 40% at 50% 0%, rgba(56,189,248,.05), transparent 60%),\
-             radial-gradient(40% 60% at 0% 100%, rgba(168,85,247,.04), transparent 60%),\
-             radial-gradient(40% 60% at 100% 100%, rgba(59,130,246,.04), transparent 60%)',
-        }}
-      />
-      {/* 光彩エッジ（既存） */}
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -inset-px rounded-[20px] opacity-20 blur-[4px]"
-        style={{
-          background:
-            'conic-gradient(from 0deg at 50% 50%, #60a5fa, transparent 35%, #a78bfa 60%, transparent 80%, #60a5fa)',
-        }}
-      />
-      <div className="relative">{children}</div>
+    <div className="kdg-particles" aria-hidden>
+      {particles.map(p => (
+        <i
+          key={p.id}
+          className="kdg-particle"
+          style={{ '--x': `${p.x}px`, '--y': `${p.y}px`, animationDelay: `${p.delay}s` } as React.CSSProperties}
+        />
+      ))}
     </div>
   )
 }
 
-function PanelTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="mb-2 flex items-center gap-2">
-      <span className="inline-block h-3 w-1 rounded bg-sky-400" />
-      <h3 className="text-sm md:text-base font-semibold tracking-widest text-white">{children}</h3>
-    </div>
-  )
+function NeonPanel({ className = '', children }: { className?: string; children: React.ReactNode }) {
+  return <div className={['kdg-panel', className].join(' ')}>{children}</div>
 }
 
 function range(a: number, b: number) {
