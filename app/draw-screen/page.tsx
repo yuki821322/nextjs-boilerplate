@@ -2,6 +2,7 @@
 'use client'
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import MagicRings from '../components/MagicRings/MagicRings'
 
 type BingoLetter = 'B' | 'I' | 'N' | 'G' | 'O'
 type DrawRecordRaw = { number: number | string }
@@ -119,19 +120,23 @@ export default function DrawScreen() {
   }, [])
 
   // ===== BGM helpers =====
+  const fadeRafRef = useRef<number | null>(null)
+
   function fadeTo(target: number, ms = 800) {
-    let raf: number | null = null
+    // 前のフェードが残っていれば止める（同時に動くと音量を取り合う）
+    if (fadeRafRef.current) cancelAnimationFrame(fadeRafRef.current)
     const startAt = performance.now()
     const startVol = bgmRef.current?.volume ?? 0
     const diff = target - startVol
     function step(now: number) {
       const el = bgmRef.current
-      if (!el) { if (raf) cancelAnimationFrame(raf); return }
-      const t = Math.min(1, (now - startAt) / ms)
-      el.volume = startVol + diff * t
-      if (t < 1) raf = requestAnimationFrame(step)
+      if (!el) { fadeRafRef.current = null; return }
+      // rAF の now は startAt より前になることがあるので 0〜1 に収める
+      const t = Math.max(0, Math.min(1, (now - startAt) / ms))
+      el.volume = Math.max(0, Math.min(1, startVol + diff * t))
+      fadeRafRef.current = t < 1 ? requestAnimationFrame(step) : null
     }
-    raf = requestAnimationFrame(step)
+    fadeRafRef.current = requestAnimationFrame(step)
   }
 
   async function safePlayBgm(targetVol = 0.18) {
@@ -295,7 +300,26 @@ export default function DrawScreen() {
       style={orbPos ? ({ '--kdg-cx': `${orbPos.x}px`, '--kdg-cy': `${orbPos.y}px` } as React.CSSProperties) : undefined}
     >
       <div className="kdg-grid" aria-hidden />
-      <div className="kdg-orb" style={orbPos ? { left: orbPos.x, top: orbPos.y } : undefined} aria-hidden />
+      <div className="kdg-magic" style={orbPos ? { left: orbPos.x, top: orbPos.y } : undefined} aria-hidden>
+        <MagicRings
+          color="#f7ad6a"
+          colorTwo="#8f5a34"
+          motion="breathe"
+          ringCount={5}
+          speed={1}
+          lineThickness={1.5}
+          glow={0.6}
+          hoverScale={1.2}
+          clickBurst={false}
+          burstTrigger={burstKey}
+          burstSpeed={0.2}
+          burstLife={2}
+          taper={1.25}
+          baseRadius={0.15}
+          radiusStep={0.05}
+          expansion={0.05}
+        />
+      </div>
       <div className="kdg-scan" aria-hidden />
 
       <header className="relative z-10 flex w-full items-center justify-between gap-4 border-b border-[#ff8a1f33] bg-[#050505]/60 px-4 py-3 backdrop-blur md:px-8">
@@ -322,9 +346,6 @@ export default function DrawScreen() {
         <div className="min-h-0">
           <div ref={stageBoxRef} className="relative h-full min-h-[300px] overflow-hidden">
             <div className="kdg-stage">
-              <div className="kdg-ring kdg-r3" aria-hidden />
-              <div className="kdg-ring kdg-r2" aria-hidden />
-              <div className="kdg-ring" aria-hidden />
               {burstKey > 0 && <div key={`beam-${burstKey}`} className="kdg-beam" aria-hidden />}
 
               {isLoading ? (
@@ -424,33 +445,16 @@ export default function DrawScreen() {
           -webkit-mask-image: linear-gradient(transparent, #000 45%, #000);
           mask-image: linear-gradient(transparent, #000 45%, #000);
         }
-        .kdg-orb {
-          --size: min(70vw, 70vh);
+        /* 背景リング（MagicRings）。番号の中心に置き、リングが切れないよう大きめの正方形にする */
+        .kdg-magic {
+          --size: min(200vw, 200vh);
           position: absolute;
           left: 50%;
           top: 50%;
           width: var(--size);
           height: var(--size);
           margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
-          border: 1px solid #ff8a1f40;
-          border-radius: 50%;
-          box-shadow: 0 0 35px #ff5a0020, inset 0 0 35px #ff5a0020;
-          animation: kdg-orbit 18s linear infinite;
           pointer-events: none;
-        }
-        .kdg-orb::before,
-        .kdg-orb::after {
-          content: '';
-          position: absolute;
-          inset: 8%;
-          border: 1px dashed #ff8a1f70;
-          border-radius: 50%;
-          transform: rotateX(68deg) rotate(20deg);
-        }
-        .kdg-orb::after {
-          inset: 20%;
-          transform: rotateY(68deg) rotate(-25deg);
-          border-color: #ffc23380;
         }
         .kdg-scan {
           position: absolute;
@@ -531,26 +535,6 @@ export default function DrawScreen() {
         }
         .kdg-stage > * {
           grid-area: 1 / 1;
-        }
-        .kdg-ring {
-          height: 62%;
-          aspect-ratio: 1;
-          border: 2px solid #ff8a1f55;
-          border-radius: 50%;
-          box-shadow: 0 0 22px #ff5a0055, inset 0 0 30px #ff5a0022;
-          animation: kdg-pulse 2s ease-in-out infinite;
-          pointer-events: none;
-        }
-        .kdg-ring.kdg-r2 {
-          height: 74%;
-          border-style: dashed;
-          border-color: #ffc23355;
-          animation: kdg-orbit 14s linear infinite;
-        }
-        .kdg-ring.kdg-r3 {
-          height: 88%;
-          border-color: #ff8a1f25;
-          animation: kdg-pulse 3s ease-in-out infinite reverse;
         }
         .kdg-number {
           position: relative;
@@ -661,16 +645,8 @@ export default function DrawScreen() {
           border-color: #fff;
           background: linear-gradient(135deg, #8a3300, #3a1500);
           box-shadow: 0 0 22px #ff8a1faa, inset 0 0 12px #ffffff33;
-          animation: kdg-pulse-cell 1.6s ease-in-out infinite;
         }
 
-        @keyframes kdg-orbit { to { transform: rotate(360deg); } }
-        @keyframes kdg-pulse {
-          50% { transform: scale(1.06); box-shadow: 0 0 55px #ff5a008a, inset 0 0 35px #ff5a0050; }
-        }
-        @keyframes kdg-pulse-cell {
-          50% { box-shadow: 0 0 36px #ff8a1fdd, inset 0 0 14px #ffffff55; }
-        }
         @keyframes kdg-slam {
           0%   { transform: scale(1.8); opacity: 0; filter: blur(15px); }
           65%  { transform: scale(0.88); opacity: 1; filter: blur(0); }
@@ -693,7 +669,7 @@ export default function DrawScreen() {
         @keyframes kdg-scan { to { background-position: 0 200%; } }
 
         @media (prefers-reduced-motion: reduce) {
-          .kdg-orb, .kdg-scan, .kdg-ring, .kdg-cell.is-latest { animation: none; }
+          .kdg-scan { animation: none; }
         }
       `}</style>
     </div>
