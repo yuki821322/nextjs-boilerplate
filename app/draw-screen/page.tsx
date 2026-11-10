@@ -27,7 +27,8 @@ export default function DrawScreen() {
   // ===== States =====
   const [isLoading, setIsLoading] = useState(true)
 
-  const [serverNumbers, setServerNumbers] = useState<number[]>([])
+  // null = まだ一度もサーバーから取得できていない
+  const [serverNumbers, setServerNumbers] = useState<number[] | null>(null)
   const [confirmedNumbers, setConfirmedNumbers] = useState<number[]>([])
 
   const [displayNumber, setDisplayNumber] = useState<number | null>(null)
@@ -56,7 +57,8 @@ export default function DrawScreen() {
   // ロール同期
   const queueRef = useRef<number[]>([])
   const rollingRef = useRef(false)
-  const initializedRef = useRef(false)
+  // 演出待ちに入れた or 確定済みの番号の数（同じ番号を二重に演出しないため）
+  const seenCountRef = useRef<number | null>(null)
 
   // （念のため）1 演出中に複数回 play されないためのフラグ
   const effectPlayedRef = useRef(false)
@@ -173,7 +175,10 @@ export default function DrawScreen() {
           .map(r => Number(r.number))
           .filter(n => Number.isFinite(n) && n >= 1 && n <= 75)
           .reverse()
-        setServerNumbers(() => next)
+        // 中身が変わった時だけ更新（毎回の取得で同期処理が走らないように）
+        setServerNumbers(prev =>
+          prev && prev.length === next.length && prev.every((n, i) => n === next[i]) ? prev : next,
+        )
       } catch (e: any) {
         if (e?.name !== 'AbortError') console.error('[fetch draw history]', e)
       } finally {
@@ -183,24 +188,29 @@ export default function DrawScreen() {
 
     fetchOnce()
     // bingo-card の表示タイミング(REVEAL_*)はこの間隔と演出時間を前提にしている
-    timer = window.setInterval(fetchOnce, 2000)
+    timer = window.setInterval(fetchOnce, 1000)
     return () => { mounted = false; if (timer) window.clearInterval(timer); ctrl.abort() }
   }, [roomParam])
 
   // ===== サーバ履歴 → 確定履歴 同期 =====
   useEffect(() => {
     const curr = serverNumbers
-    if (!initializedRef.current) {
-      if (curr.length > 0) {
-        setConfirmedNumbers(curr)
-        setDisplayNumber(curr[curr.length - 1]!)
-        setDisplayKey(k => k + 1)
-      }
-      initializedRef.current = true
+    if (curr == null) return // 初回取得前は何もしない
+
+    // 初回 or リセット（番号が減った）時：今ある番号は演出せずにそのまま表示
+    if (seenCountRef.current == null || curr.length < seenCountRef.current) {
+      queueRef.current = []
+      seenCountRef.current = curr.length
+      setConfirmedNumbers(curr)
+      setDisplayNumber(curr.length > 0 ? curr[curr.length - 1]! : null)
+      setDisplayKey(k => k + 1)
       return
     }
-    const delta = curr.slice(confirmedNumbers.length)
+
+    // 新しく増えた番号だけを演出待ちに入れる
+    const delta = curr.slice(seenCountRef.current)
     if (delta.length > 0) {
+      seenCountRef.current = curr.length
       queueRef.current.push(...delta)
       processQueue()
     }
@@ -244,7 +254,7 @@ export default function DrawScreen() {
       const start = Date.now()
       const duration = 3000  // ★ ここを 1200 → 800
       const tick = 60
-      const drawnSet = new Set(serverNumbers)
+      const drawnSet = new Set(serverNumbers ?? [])
 
       const id = window.setInterval(() => {
         const elapsed = Date.now() - start

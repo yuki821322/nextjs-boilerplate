@@ -103,8 +103,9 @@ function usePersistentCard(userId: string | null, cardIndex: number) {
 }
 
 // draw-screen で番号が出きってからカードに反映するための待ち時間
-// draw-screen の取得間隔(2秒) + 抽選演出(3秒) + 通信の余裕 ≒ 抽選から5.5秒後
-const REVEAL_DELAY_MS = 5500
+// draw-screen の取得間隔(1秒) + 抽選演出(3秒) + 通信の余裕 → 抽選から6.5秒後
+// （draw-screen で数字が確定してから約2秒後にカードへ反映される）
+const REVEAL_DELAY_MS = 6500
 // draw-screen は1つずつ演出する(演出3秒 + 確定後1秒)ので、連続で抽選された時はこの間隔をあける
 const REVEAL_GAP_MS = 4000
 
