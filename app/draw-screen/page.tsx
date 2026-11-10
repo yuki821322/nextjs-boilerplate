@@ -83,16 +83,6 @@ export default function DrawScreen() {
     return () => { ro.disconnect(); window.removeEventListener('resize', update) }
   }, [])
 
-  // ===== Fullscreen =====
-  const enterFullscreen = async () => {
-    try {
-      if (!document.fullscreenElement) {
-        const el: any = document.documentElement
-        await (el.requestFullscreen?.() || el.webkitRequestFullscreen?.())
-      }
-    } catch {}
-  }
-
   // ===== Audio setup =====
   useEffect(() => {
     // 抽選演出の効果音
@@ -192,7 +182,8 @@ export default function DrawScreen() {
     }
 
     fetchOnce()
-    timer = window.setInterval(fetchOnce, 5000)
+    // bingo-card の表示タイミング(REVEAL_*)はこの間隔と演出時間を前提にしている
+    timer = window.setInterval(fetchOnce, 2000)
     return () => { mounted = false; if (timer) window.clearInterval(timer); ctrl.abort() }
   }, [roomParam])
 
@@ -285,14 +276,6 @@ export default function DrawScreen() {
   const isShownLatest = (n: number) => displayNumber != null && n === displayNumber
 
   // ===== UI =====
-  const statusText = isLoading
-    ? 'INITIALIZING BINGO SYSTEM...'
-    : isRolling
-      ? 'KDG SYSTEM // GENERATING SECURE DRAW'
-      : displayNumber
-        ? 'DRAW COMPLETE // RESULT VERIFIED'
-        : 'AWAITING DRAW COMMAND...'
-
   return (
     <div
       ref={sceneRef}
@@ -308,7 +291,7 @@ export default function DrawScreen() {
           ringCount={5}
           speed={1}
           lineThickness={1.5}
-          glow={0.6}
+          glow={0.4}
           hoverScale={1.2}
           clickBurst={false}
           burstTrigger={burstKey}
@@ -324,11 +307,7 @@ export default function DrawScreen() {
 
       <header className="relative z-10 flex w-full items-center justify-between gap-4 border-b border-[#ff8a1f33] bg-[#050505]/60 px-4 py-3 backdrop-blur md:px-8">
         <BrandLockup />
-        <div className="kdg-status hidden md:block">{statusText}</div>
         <div className="flex items-center gap-2">
-          <button onClick={enterFullscreen} className="kdg-btn" title="フルスクリーン">
-            全画面
-          </button>
           <button
             onClick={toggleBgm}
             className={['kdg-btn', isBgmOn ? 'kdg-btn-on' : 'opacity-75'].join(' ')}
@@ -460,17 +439,11 @@ export default function DrawScreen() {
           position: absolute;
           inset: 0;
           pointer-events: none;
-          background: linear-gradient(transparent 45%, #ff8a1f12 50%, transparent 55%);
+          background: linear-gradient(transparent 45%, #ff8a1f0a 50%, transparent 55%);
           background-size: 100% 200%;
           animation: kdg-scan 5s linear infinite;
         }
 
-        .kdg-status {
-          font-size: clamp(10px, 1vw, 13px);
-          letter-spacing: 0.2em;
-          color: #ffb066;
-          text-shadow: 0 0 8px #ff5a0080;
-        }
         .kdg-btn {
           font: 700 12px inherit;
           font-family: inherit;
@@ -480,17 +453,17 @@ export default function DrawScreen() {
           background: #140b04cc;
           padding: 8px 14px;
           cursor: pointer;
-          box-shadow: 0 0 18px #ff5a0018;
+          box-shadow: 0 0 10px #ff5a0010;
           transition: 0.2s;
         }
         .kdg-btn:hover {
           background: #3a1a05;
-          box-shadow: 0 0 24px #ff5a0070;
+          box-shadow: 0 0 14px #ff5a0040;
         }
         .kdg-btn-on {
           border-color: #ff8a1f;
           background: linear-gradient(100deg, #8a3300, #3a1500);
-          box-shadow: 0 0 24px #ff5a0045;
+          box-shadow: 0 0 14px #ff5a0028;
         }
 
         /* パネル */
@@ -544,7 +517,7 @@ export default function DrawScreen() {
           line-height: 1;
           letter-spacing: -0.07em;
           color: #fff6ec;
-          text-shadow: 0 0 10px #ff8a1f80, 0 0 32px #ff5a0055;
+          text-shadow: 0 0 6px #ff8a1f55, 0 0 20px #ff5a0030;
           font-variant-numeric: tabular-nums;
         }
         .kdg-number.is-rolling {
@@ -568,13 +541,13 @@ export default function DrawScreen() {
           font-size: clamp(40px, min(8vw, 10vh), 110px);
           font-weight: 900;
           color: var(--kdg-orange);
-          text-shadow: 0 0 8px #ff8a1f80, 0 0 24px #ff5a0055;
+          text-shadow: 0 0 5px #ff8a1f55, 0 0 14px #ff5a0030;
         }
         .kdg-label-inline {
           letter-spacing: 0.35em;
           color: #ffb066;
           font-size: clamp(10px, 1.3vw, 16px);
-          text-shadow: 0 0 12px #ff5a00;
+          text-shadow: 0 0 6px #ff5a0080;
         }
         .kdg-logs {
           position: absolute;
@@ -626,7 +599,7 @@ export default function DrawScreen() {
         /* 出目ボード */
         .kdg-col-head {
           color: var(--kdg-orange);
-          text-shadow: 0 0 6px #ff8a1f80, 0 0 18px #ff5a0055;
+          text-shadow: 0 0 4px #ff8a1f55, 0 0 10px #ff5a0030;
         }
         .kdg-cell {
           border: 1px solid #ff8a1f30;
@@ -638,13 +611,13 @@ export default function DrawScreen() {
           border-color: #ff8a1faa;
           background: #4a1f0099;
           color: #fff6ec;
-          text-shadow: 0 0 8px var(--kdg-orange);
-          box-shadow: inset 0 0 12px #ff8a1f33;
+          text-shadow: 0 0 4px #ff8a1f88;
+          box-shadow: inset 0 0 8px #ff8a1f22;
         }
         .kdg-cell.is-latest {
           border-color: #fff;
           background: linear-gradient(135deg, #8a3300, #3a1500);
-          box-shadow: 0 0 22px #ff8a1faa, inset 0 0 12px #ffffff33;
+          box-shadow: 0 0 12px #ff8a1f66, inset 0 0 8px #ffffff22;
         }
 
         @keyframes kdg-slam {
@@ -678,14 +651,10 @@ export default function DrawScreen() {
 
 function BrandLockup() {
   return (
-    <div className="flex items-center gap-2 select-none">
-      <img src="/kdg.svg" alt="KDG" className="h-[26px] w-[26px] object-contain" draggable={false} />
-      <div
-        className="font-black tracking-[0.4em] text-white text-[clamp(16px,2.4vw,24px)]"
-        style={{ textShadow: '0 0 12px #ff8a1f, 0 0 34px #ff5a00' }}
-      >
-        BINGO
-      </div>
+    // アイコンの絵と文字の高さを揃え(SVGに余白があるため1.3em)、文字色はアイコンと同じ白にする
+    <div className="flex items-center gap-[0.35em] select-none text-[clamp(18px,2.4vw,26px)] leading-none">
+      <img src="/kdg.svg" alt="KDG" className="h-[1.3em] w-[1.3em] object-contain" draggable={false} />
+      <div className="font-black tracking-[0.2em] text-white">BINGO</div>
     </div>
   )
 }

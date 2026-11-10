@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 
 const links = [
   { href: '/', label: 'Home' },
@@ -14,20 +15,15 @@ const links = [
 const HIDE_ON_PATHS = ['/', '/lp', '/set-nickname','/draw-screen']
 
 export default function AppNav() {
-  const [mounted, setMounted] = useState(false)
-  const [pathname, setPathname] = useState<string>('/')
+  // サーバー描画の時点でパスが分かるので、リロード直後に一瞬ナビが出ることがない
+  const pathname = usePathname() || '/'
   const [user, setUser] = useState<any>(null)
   const [isLoading, setIsLoading] = useState(true)
 
-  useEffect(() => {
-    setMounted(true)
-    const onPop = () => setPathname(window.location.pathname)
-    setPathname(window.location.pathname)
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
-  }, [])
+  const hidden = HIDE_ON_PATHS.includes(pathname)
 
   useEffect(() => {
+    if (hidden) return
     const checkAuth = async () => {
       try {
         const res = await fetch('/api/auth/profile', { cache: 'no-store' })
@@ -36,7 +32,7 @@ export default function AppNav() {
       setIsLoading(false)
     }
     checkAuth()
-  }, [])
+  }, [hidden])
 
   const go = (href: string) => (e?: React.MouseEvent) => {
     e?.preventDefault()
@@ -48,14 +44,14 @@ export default function AppNav() {
   const inactiveCls = 'text-gray-700 hover:bg-gray-100'
 
   // 🟣 LP では Nav を表示しない
-  if (mounted && HIDE_ON_PATHS.includes(pathname)) return null
+  if (hidden) return null
 
   return (
     <nav className="fixed top-0 left-0 w-full bg-white/90 backdrop-blur border-b border-gray-200 z-[999999]">
       <div className="mx-auto max-w-screen-md px-4 py-2 flex justify-between items-center">
         <div className="flex gap-2">
           {links.map(({ href, label }) => {
-            const active = mounted && pathname === href
+            const active = pathname === href
             return (
               <Link
                 key={href}

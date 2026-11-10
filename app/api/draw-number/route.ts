@@ -53,7 +53,8 @@ export async function GET(req: NextRequest) {
     // 一時: DB疎通テスト
     const roomSlug = req.nextUrl.searchParams.get('room') ?? 'default'
     const roomId = await findRoomId(roomSlug)
-    if (!roomId) return NextResponse.json({ room: roomSlug, history: [] })
+    // serverNow: クライアントが「サーバー時刻」とのズレを補正するために使う
+    if (!roomId) return NextResponse.json({ room: roomSlug, history: [], serverNow: Date.now() })
 
     const history: Array<{ id: string; number: number; createdAt: Date }> =
       await prisma.drawnNumber.findMany({
@@ -62,7 +63,7 @@ export async function GET(req: NextRequest) {
         select: { id: true, number: true, createdAt: true },
       })
 
-    return NextResponse.json({ room: roomSlug, history })
+    return NextResponse.json({ room: roomSlug, history, serverNow: Date.now() })
   } catch (e) {
     console.error('GET /api/draw-number error:', e)
     return NextResponse.json({ error: 'db_get_failed' }, { status: 500 })

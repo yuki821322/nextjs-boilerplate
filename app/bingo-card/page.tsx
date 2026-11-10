@@ -102,31 +102,67 @@ function usePersistentCard(userId: string | null, cardIndex: number) {
   return { card, setCard, regenerate }
 }
 
+// draw-screen で番号が出きってからカードに反映するための待ち時間
+// draw-screen の取得間隔(2秒) + 抽選演出(3秒) + 通信の余裕 ≒ 抽選から5.5秒後
+const REVEAL_DELAY_MS = 5500
+// draw-screen は1つずつ演出する(演出3秒 + 確定後1秒)ので、連続で抽選された時はこの間隔をあける
+const REVEAL_GAP_MS = 4000
+
 function useOfficialDraws(roomId: string) {
-  const [draws, setDraws] = useState<number[]>([])
+  // revealAt: この番号をカードに出してよい時刻(この端末の時計基準, ms)
+  const [schedule, setSchedule] = useState<{ number: number; revealAt: number }[]>([])
+  const [now, setNow] = useState(() => Date.now())
+
   useEffect(() => {
     let mounted = true
     const fetchOnce = async () => {
       try {
+        const sentAt = Date.now()
         const res = await fetch(`/api/draw-number?room=${encodeURIComponent(roomId)}`, { cache: 'no-store' })
         if (!res.ok) return
         const json = await res.json()
-        if (mounted) {
-          const hist = (json.history ?? [])
-            .map((h: any) => Number(h.number))
-            .filter(Number.isFinite)
-          setDraws(hist)
-        }
+        if (!mounted) return
+        const receivedAt = Date.now()
+        // サーバー時刻と端末時刻のズレ（端末の時計が狂っていても正しく待てるように）
+        const serverNow = Number(json.serverNow)
+        const offset = Number.isFinite(serverNow) ? serverNow - (sentAt + receivedAt) / 2 : 0
+
+        const hist = ((json.history ?? []) as any[])
+          .map(h => ({ number: Number(h.number), createdAt: new Date(h.createdAt).getTime() }))
+          .filter(h => Number.isFinite(h.number) && Number.isFinite(h.createdAt))
+          .sort((a, b) => a.createdAt - b.createdAt)
+
+        let prev = -Infinity
+        const next = hist.map(h => {
+          const revealServer = Math.max(h.createdAt + REVEAL_DELAY_MS, prev + REVEAL_GAP_MS)
+          prev = revealServer
+          return { number: h.number, revealAt: revealServer - offset }
+        })
+        setSchedule(next)
+        setNow(Date.now())
       } catch {}
     }
     fetchOnce()
-    const id = setInterval(fetchOnce, 8000)
+    const id = setInterval(fetchOnce, 4000)
     return () => {
       mounted = false
       clearInterval(id)
     }
   }, [roomId])
-  return new Set(draws)
+
+  // まだ出していない番号があれば、その時刻ちょうどに再描画する
+  useEffect(() => {
+    const pending = schedule.filter(s => s.revealAt > now)
+    if (pending.length === 0) return
+    const wait = Math.min(...pending.map(s => s.revealAt)) - Date.now()
+    const t = window.setTimeout(() => setNow(Date.now()), Math.max(0, wait) + 50)
+    return () => window.clearTimeout(t)
+  }, [schedule, now])
+
+  return useMemo(
+    () => new Set(schedule.filter(s => s.revealAt <= now).map(s => s.number)),
+    [schedule, now],
+  )
 }
 
 // ========= reset watcher =========
@@ -242,6 +278,9 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
       const targetUser = ce?.detail?.userKey
       if (!targetUser || targetUser !== (userId ?? 'guest')) return
       setCard(generateNewCard())
+      // リセット時は「BINGOを送信しました」などの表示と送信済み状態も消す
+      setClaimed(false)
+      setClaimMsg(null)
     }
     window.addEventListener('kdg:bingo:roomreset', handler as EventListener)
     return () => window.removeEventListener('kdg:bingo:roomreset', handler as EventListener)
