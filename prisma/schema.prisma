@@ -138,7 +138,8 @@ model CodeRedemption {
   codeType  String   // "A" or "B"
   createdAt DateTime @default(now())
 
-  user      User     @relation(fields: [userId], references: [id])
+  // ユーザーを削除したら、そのユーザーのコード使用履歴も一緒に削除する
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, codeType]) 
   @@schema("public")
