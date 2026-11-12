@@ -55,9 +55,9 @@ export default function LandingPage() {
             <SpecularButton
               size="lg"
               radius={18}
-              tint="#ffffff"
-              tintOpacity={0.04}
-              textColor="#f5f5f5"
+              tint="#ff822b"
+              tintOpacity={0.4}
+              textColor="#ffffff"
               lineColor="#ffffff"
               baseColor="#ff822b"
               intensity={1}
@@ -70,7 +70,8 @@ export default function LandingPage() {
               proximity={250}
               onClick={goLater(loginHref)}
               data-ripple
-              className="w-full font-semibold"
+              className="w-full [text-shadow:0_1px_3px_rgba(0,0,0,.6)]"
+              style={{ fontWeight: 800, letterSpacing: '0.08em' }}
             >
               ログイン
             </SpecularButton>
@@ -79,9 +80,9 @@ export default function LandingPage() {
             <SpecularButton
               size="lg"
               radius={18}
-              tint="#ffffff"
-              tintOpacity={0.04}
-              textColor="#f5f5f5"
+              tint="#2b8cff"
+              tintOpacity={0.4}
+              textColor="#ffffff"
               lineColor="#ffffff"
               baseColor="#2b8cff"
               intensity={1}
@@ -94,7 +95,8 @@ export default function LandingPage() {
               proximity={250}
               onClick={goLater(signupHref)}
               data-ripple
-              className="w-full font-semibold"
+              className="w-full [text-shadow:0_1px_3px_rgba(0,0,0,.6)]"
+              style={{ fontWeight: 800, letterSpacing: '0.08em' }}
             >
               新規登録
             </SpecularButton>

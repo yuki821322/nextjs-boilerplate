@@ -389,7 +389,7 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
               {['B', 'I', 'N', 'G', 'O'].map(h => (
                 <div
                   key={h}
-                  className="rounded-xl border border-[#ff8a1f]/60 bg-[#1a0f05] px-2 py-1.5 text-center text-[clamp(12px,3.8vw,17px)] font-extrabold text-[#ff8a1f] shadow-inner"
+                  className="rounded-xl border border-[#ff8a1f]/60 bg-[#1a0f05] px-2 py-1.5 text-center text-[clamp(12px,3.8vw,17px)] font-extrabold text-white shadow-inner"
                 >
                   {h}
                 </div>
