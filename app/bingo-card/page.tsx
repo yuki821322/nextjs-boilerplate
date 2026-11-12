@@ -5,6 +5,8 @@ import React, { Suspense, useEffect, useMemo, useState } from 'react'
 import LandingPage from '../lp/page'
 import { useSearchParams } from 'next/navigation'
 import Image from 'next/image'
+import SpecularButton from '../components/SpecularButton/SpecularButton'
+import HexGlowBackground from '../components/HexGlowBackground/HexGlowBackground'
 
 // ========= helpers =========
 const range = (s: number, e: number) => Array.from({ length: e - s + 1 }, (_, i) => s + i)
@@ -116,7 +118,10 @@ function useOfficialDraws(roomId: string) {
 
   useEffect(() => {
     let mounted = true
+    let inFlight = false // 前の取得が終わる前に次を送らない
     const fetchOnce = async () => {
+      if (inFlight) return
+      inFlight = true
       try {
         const sentAt = Date.now()
         const res = await fetch(`/api/draw-number?room=${encodeURIComponent(roomId)}`, { cache: 'no-store' })
@@ -141,7 +146,10 @@ function useOfficialDraws(roomId: string) {
         })
         setSchedule(next)
         setNow(Date.now())
-      } catch {}
+      } catch {
+      } finally {
+        inFlight = false
+      }
     }
     fetchOnce()
     const id = setInterval(fetchOnce, 4000)
@@ -402,12 +410,14 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
                     const isMarked = cell.marked
                     const isOfficial = cell.value !== null && officialSet.has(cell.value)
 
+                    // FREE / 押した：オレンジで塗りつぶし（スタンプを押したような見た目）
+                    // 出た番号(アシスト)：オレンジと見分けやすいシアンのネオン枠で「押せる」ことを示す
                     const base = isFree
-                      ? 'bg-[#ffc233]/15 text-[#ffd27a] border-[#ffc233]/70'
+                      ? 'bg-[#ff8a1f]/35 text-white border-[#ff8a1f]/70'
                       : isMarked
-                      ? 'bg-[#ff8a1f]/25 text-white border-[#ff8a1f] ring-2 ring-[#ff8a1f]/80 shadow-[0_0_20px_2px_rgba(255,138,31,.6)]'
+                      ? 'bg-[#ff8a1f]/50 text-white border-[#ff8a1f] shadow-[0_0_10px_rgba(255,138,31,.35)]'
                       : isOfficial
-                      ? 'bg-[#ff5a00]/15 text-[#ffb066] border-[#ffb066] shadow-[inset_0_0_0_1px_rgba(255,176,102,.6)]'
+                      ? 'bg-[#3ee8ff]/[0.03] text-[#bff8ff] border border-[#3ee8ff]/45 shadow-[0_0_5px_rgba(62,232,255,.18)] [text-shadow:0_0_3px_rgba(62,232,255,.3)]'
                       : 'bg-white/12 text-white border-white/40'
 
                     return (
@@ -425,19 +435,41 @@ function BingoBoard({ userId, displayName, roomId, index, debugMode }: any) {
               </div>
             )}
 
-            {isBingo && (
-              <button
-                onClick={sendBingoClaim}
-                disabled={claiming || claimed}
-                className="absolute left-1/2 -translate-x-1/2 -top-3 rounded-full bg-gradient-to-r from-[#ff8a1f] to-[#ff5a00] px-6 py-2 text-lg max-[360px]:text-base text-white shadow-[0_0_25px_rgba(255,90,0,.65)] ring-8 ring-[#ff8a1f]/20 hover:scale-[1.03] active:scale-[0.98] disabled:opacity-60"
-              >
-                {claimed ? 'SENT' : claiming ? 'SENDING…' : 'BINGO!'}
-              </button>
-            )}
 
-            {!!claimMsg && (
-              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 text-sm text-[#ffb066]">
-                {claimMsg}
+            {/* BINGO ボタン：カードの前面・中央に大きく表示（色はカードの枠・背景に合わせる） */}
+            {(isBingo || !!claimMsg) && (
+              <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2">
+                {isBingo && (
+                  // 枠線はログイン画面のボタン(SpecularButton)と同じ設定。背景だけ数字が透けないよう暗くしている
+                  <SpecularButton
+                    size="lg"
+                    radius={18}
+                    tint="#0e0905"
+                    tintOpacity={0.95}
+                    textColor="#ffffff"
+                    lineColor="#ffffff"
+                    baseColor="#ff822b"
+                    intensity={1}
+                    idleIntensity={0.35}
+                    shineSize={10}
+                    shineFade={34}
+                    thickness={1.2}
+                    glow={1}
+                    followMouse
+                    proximity={250}
+                    onClick={sendBingoClaim}
+                    disabled={claiming || claimed}
+                    data-ripple
+                    className="pointer-events-auto w-[80%] max-w-[420px] font-black tracking-[0.12em] [text-shadow:0_0_8px_rgba(255,255,255,.35)]"
+                    // 送信後(disabled)も半透明にせず、後ろの数字が透けないようにする
+                    style={{ fontSize: 'clamp(26px, 8vw, 40px)', fontWeight: 900, paddingTop: 16, paddingBottom: 16, opacity: 1 }}
+                  >
+                    {claimed ? 'SENT' : claiming ? 'SENDING…' : 'BINGO!'}
+                  </SpecularButton>
+                )}
+                {!!claimMsg && (
+                  <p className="rounded-full bg-[#0e0905]/85 px-3 py-1 text-sm text-[#ffb066]">{claimMsg}</p>
+                )}
               </div>
             )}
           </div>
@@ -581,9 +613,19 @@ function BingoCardPageInner() {
 
   return (
     // ★ ここを「画面ピッタリのスクロールコンテナ」にする
-    <div className="fixed inset-0 overflow-y-auto overflow-x-hidden bg-gradient-to-b from-[#2a1405] via-[#0e0905] to-[#050505] text-white">
-      <main className="relative mx-auto min-h-[100svh] max-w-screen-md px-3 py-3 flex flex-col justify-start">
+    <div className="fixed inset-0 overflow-y-auto overflow-x-hidden bg-[#0b0b0b] text-white">
+      {/* 背景：ログイン画面と同じ六角形グリッド（BINGO! を押すと光が広がる） */}
+      <HexGlowBackground
+        fullscreen={false}
+        className="fixed inset-0"
+        config={{ rippleSelector: '[data-ripple]' }}
+      />
+
+      <main className="relative z-10 mx-auto min-h-[100svh] max-w-screen-md px-3 py-3 flex flex-col">
         <UserBar displayName={displayName} picture={picture} onLogout={onLogout} cardCount={maxCards} />
+
+        {/* コード入力欄を外した分、下に空きが出ないよう残りの高さの中で縦中央に置く */}
+        <div className="flex flex-1 flex-col justify-center">
 
         {/* 横スライダー（カード切り替え） */}
         <div className="-mx-3 pb-2">
@@ -606,6 +648,7 @@ function BingoCardPageInner() {
         </div>
 
         <p className="mt-3 text-center text-xs text-white/100">KDG presents.</p>
+        </div>
       </main>
     </div>
   )

@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { PrismaClient } from '@prisma/client'
+import prisma from '@/lib/prisma' // 接続を使い回すため共通のクライアントを使う
 import { verifySession, cookieName } from '@/lib/session'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const prisma = new PrismaClient()
 
 export async function GET(req: NextRequest) {
   // 自前セッションクッキーを検証

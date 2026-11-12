@@ -1,9 +1,8 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import crypto from 'crypto';
-import { PrismaClient } from '@prisma/client'
+import prisma from '@/lib/prisma' // 接続を使い回すため共通のクライアントを使う
 export const runtime = 'nodejs'
-const prisma = new PrismaClient()
 
 const SECRET = process.env.AUTH_COOKIE_SECRET || 'dev-secret-change-me'
 const SESSION_COOKIE = 'session'  

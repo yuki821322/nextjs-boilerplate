@@ -1,6 +1,18 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import HexGlowBackground from '../components/HexGlowBackground/HexGlowBackground'
+
+// ログイン画面(/lp)と同じ六角形グリッドの背景
+function PageBackground() {
+  return (
+    <HexGlowBackground
+      fullscreen={false}
+      className="absolute inset-0"
+      config={{ rippleSelector: '[data-ripple]' }}
+    />
+  )
+}
 
 export default function SetNicknamePage() {
   const [user, setUser] = useState<any>(null)
@@ -59,23 +71,27 @@ export default function SetNicknamePage() {
 
   if (loading)
     return (
-      <div className="fixed inset-0 grid place-items-center bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
-        読み込み中…
+      <div className="fixed inset-0 grid place-items-center overflow-hidden bg-[#0b0b0b] text-white">
+        <PageBackground />
+        <span className="relative z-10">読み込み中…</span>
       </div>
     )
 
   if (!user)
     return (
-      <div className="fixed inset-0 grid place-items-center bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
-        ログインが必要です
+      <div className="fixed inset-0 grid place-items-center overflow-hidden bg-[#0b0b0b] text-white">
+        <PageBackground />
+        <span className="relative z-10">ログインが必要です</span>
       </div>
     )
 
   return (
-    <div className="fixed inset-0 h-[100svh] overflow-hidden bg-gradient-to-b from-[#18203a] via-[#141824] to-[#10131a] text-white">
-      <main className="relative mx-auto h-full max-w-screen-md px-3 py-6 flex flex-col justify-center">
+    <div className="fixed inset-0 h-[100svh] overflow-hidden bg-[#0b0b0b] text-white">
+      <PageBackground />
+
+      <main className="relative z-10 mx-auto h-full max-w-screen-md px-3 py-6 flex flex-col justify-center">
         {/* Glass panel (bingo-card に寄せた見た目) */}
-        <div className="rounded-2xl border border-white/30 bg-black/30 p-6 sm:p-7 backdrop-blur-sm shadow-[0_6px_30px_rgba(255,255,255,0.08)]">
+        <div className="rounded-2xl border border-white/60 bg-black/40 p-6 sm:p-7 backdrop-blur-md shadow-[0_6px_30px_rgba(255,255,255,0.08)]">
           <h1 className="mb-3 text-2xl font-bold tracking-wide text-white/95 drop-shadow-[0_1px_2px_rgba(255,255,255,0.18)]">
             ニックネーム設定
           </h1>
@@ -119,9 +135,6 @@ export default function SetNicknamePage() {
           この設定は後から変更できません。重複は登録できません。
         </p>
       </main>
-
-      {/* subtle vignette like bingo-card */}
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_40%_at_50%_0%,rgba(255,255,255,0.08),transparent_60%)]" aria-hidden />
     </div>
   )
 }

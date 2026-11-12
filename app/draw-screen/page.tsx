@@ -38,12 +38,6 @@ export default function DrawScreen() {
 
   // 確定演出（ビーム・フラッシュ・パーティクル）のトリガー
   const [burstKey, setBurstKey] = useState(0)
-  const [logs, setLogs] = useState<string[]>([
-    '[SYS] Boot sequence ready',
-    '[NET] Secure channel established',
-    '[KDG] Awaiting draw command...',
-  ])
-  const pushLog = (msg: string) => setLogs(prev => [`[KDG] ${msg}`, ...prev].slice(0, 3))
 
   // 効果音（演出用）
   const audioRef = useRef<HTMLAudioElement | null>(null)
@@ -163,7 +157,11 @@ export default function DrawScreen() {
     let timer: number | null = null
     const ctrl = new AbortController()
 
+    // 前の取得が終わる前に次を送らない（応答が遅い時に問い合わせが溜まるのを防ぐ）
+    let inFlight = false
     const fetchOnce = async () => {
+      if (inFlight) return
+      inFlight = true
       try {
         const res = await fetch(`/api/draw-number?room=${encodeURIComponent(roomParam)}`, {
           cache: 'no-store',
@@ -182,6 +180,7 @@ export default function DrawScreen() {
       } catch (e: any) {
         if (e?.name !== 'AbortError') console.error('[fetch draw history]', e)
       } finally {
+        inFlight = false
         if (mounted) setIsLoading(false)
       }
     }
@@ -226,7 +225,6 @@ export default function DrawScreen() {
       setDisplayNumber(next)
       setDisplayKey(k => k + 1)
       setBurstKey(k => k + 1)
-      pushLog(`Number ${letterOf(next)}${next} locked and verified.`)
       setTimeout(() => {
         setConfirmedNumbers(prev => [...prev, next])
         rollingRef.current = false
@@ -239,7 +237,6 @@ export default function DrawScreen() {
   // ===== Rolling（演出） =====
     const startRolling = (finalNum: number, onComplete?: () => void) => {
       setIsRolling(true)
-      pushLog('Randomizer initiated...')
 
       // ★ 抽選演出の「開始タイミング」で 1 回だけ sound.mp3 を再生
       if (!effectPlayedRef.current && readyToPlay.current) {
@@ -301,7 +298,7 @@ export default function DrawScreen() {
           ringCount={5}
           speed={1}
           lineThickness={1.5}
-          glow={0.4}
+          glow={0.25}
           hoverScale={1.2}
           clickBurst={false}
           burstTrigger={burstKey}
@@ -352,12 +349,6 @@ export default function DrawScreen() {
               ) : (
                 <span className="kdg-number opacity-60">--</span>
               )}
-            </div>
-
-            <div className="kdg-logs hidden md:block">
-              {logs.map((l, i) => (
-                <div key={`${l}:${i}`}>{l}</div>
-              ))}
             </div>
 
             <Particles burstKey={burstKey} />
@@ -412,7 +403,7 @@ export default function DrawScreen() {
           color: #fff6ec;
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           /* 中心は番号表示の位置（--kdg-cx / --kdg-cy）に合わせる */
-          background: radial-gradient(ellipse at var(--kdg-cx, 50%) var(--kdg-cy, 45%), #2a1405 0%, #0e0905 35%, #050505 72%);
+          background: radial-gradient(ellipse at var(--kdg-cx, 50%) var(--kdg-cy, 45%), #140a03 0%, #070402 35%, #020202 70%);
         }
         /* 走査線 */
         .kdg-scene::before {
@@ -427,7 +418,7 @@ export default function DrawScreen() {
           position: absolute;
           inset: 0;
           pointer-events: none;
-          background-image: linear-gradient(#ff5a0014 1px, transparent 1px), linear-gradient(90deg, #ff5a0014 1px, transparent 1px);
+          background-image: linear-gradient(#ff5a000a 1px, transparent 1px), linear-gradient(90deg, #ff5a000a 1px, transparent 1px);
           background-size: 42px 42px;
           transform: perspective(420px) rotateX(55deg) scale(1.8);
           transform-origin: bottom;
@@ -444,12 +435,13 @@ export default function DrawScreen() {
           height: var(--size);
           margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
           pointer-events: none;
+          opacity: 0.65; /* 背景のネオンを控えめにして黒を強める */
         }
         .kdg-scan {
           position: absolute;
           inset: 0;
           pointer-events: none;
-          background: linear-gradient(transparent 45%, #ff8a1f0a 50%, transparent 55%);
+          background: linear-gradient(transparent 45%, #ff8a1f06 50%, transparent 55%);
           background-size: 100% 200%;
           animation: kdg-scan 5s linear infinite;
         }
@@ -559,15 +551,6 @@ export default function DrawScreen() {
           font-size: clamp(10px, 1.3vw, 16px);
           text-shadow: 0 0 6px #ff5a0080;
         }
-        .kdg-logs {
-          position: absolute;
-          left: 16px;
-          bottom: 14px;
-          z-index: 2;
-          font-size: clamp(9px, 0.8vw, 12px);
-          color: #ffb0669c;
-          line-height: 1.8;
-        }
         .kdg-beam {
           width: 130%;
           height: 2px;
@@ -608,8 +591,8 @@ export default function DrawScreen() {
 
         /* 出目ボード */
         .kdg-col-head {
-          color: var(--kdg-orange);
-          text-shadow: 0 0 4px #ff8a1f55, 0 0 10px #ff5a0030;
+          color: #ffffff;
+          text-shadow: 0 0 4px #ffffff40, 0 0 10px #ff8a1f30;
         }
         .kdg-cell {
           border: 1px solid #ff8a1f30;

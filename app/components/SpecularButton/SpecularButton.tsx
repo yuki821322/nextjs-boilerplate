@@ -464,7 +464,7 @@ const SpecularButton = ({
       gl.deleteBuffer(buffer);
       gl.deleteVertexArray(vao);
       gl.deleteProgram(program);
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      // loseContext() はしない：開発時(StrictMode)の再マウントやカード内での再描画で同じ canvas を再利用すると、失われたコンテキストが返ってきて描画できなくなるため
     };
   }, []);
 

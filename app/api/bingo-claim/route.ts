@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { PrismaClient } from '@prisma/client'
+import prisma from '@/lib/prisma' // 接続を使い回すため共通のクライアントを使う
 export const runtime = 'nodejs'
 
-const prisma = new PrismaClient()
 
 const AUTO_CREATE_ROOM = true
 

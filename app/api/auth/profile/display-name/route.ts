@@ -1,7 +1,6 @@
-import { PrismaClient } from '@prisma/client'
+import prisma from '@/lib/prisma' // 接続を使い回すため共通のクライアントを使う
 import { NextRequest, NextResponse } from 'next/server'
 
-const prisma = new PrismaClient()
 
 // =======================
 // GET: ニックネーム取得
